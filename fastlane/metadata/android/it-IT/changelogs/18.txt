@@ -1,0 +1,1 @@
+Sulla mappa le strade chiuse sono disegnate come una linea continua e non appaiono più sgranate quando si allontana lo zoom. Nuova icona adattiva e schermata di avvio rossa con i passaggi di caricamento.
