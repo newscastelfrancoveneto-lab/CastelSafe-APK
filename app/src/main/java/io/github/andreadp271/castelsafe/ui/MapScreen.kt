@@ -264,10 +264,12 @@ fun MapScreen(nav: Nav) {
                 map.overlays += if (closed) Polygon(map).apply {
                     points = f.map { GeoPoint(it.first, it.second) }
                     outlinePaint.color = stroke; outlinePaint.strokeWidth = width * density; fillPaint.color = fill
+                    outlinePaint.strokeJoin = Paint.Join.ROUND
                     setOnClickListener { _, _, _ -> popupState.value = Popup.Avviso(c); true }
-                } else Polyline(map).apply {
+                } else Polyline(map, true).apply { // Path unico: con drawLines i segmenti spessi restano staccati e la via sembra sgranata
                     setPoints(f.map { GeoPoint(it.first, it.second) })
                     outlinePaint.color = stroke; outlinePaint.strokeWidth = width * density
+                    outlinePaint.strokeCap = Paint.Cap.ROUND; outlinePaint.strokeJoin = Paint.Join.ROUND
                     setOnClickListener { _, _, _ -> popupState.value = Popup.Avviso(c); true }
                 }
             }
