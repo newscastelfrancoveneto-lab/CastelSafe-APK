@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.andreadp271.castelsafe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.0.17"
+        versionCode = 19
+        versionName = "1.0.18"
     }
 
     signingConfigs {
@@ -37,6 +37,11 @@ android {
     }
 
     buildTypes {
+        // App di prova installabile accanto a quella ufficiale (firma diversa, stesso telefono)
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

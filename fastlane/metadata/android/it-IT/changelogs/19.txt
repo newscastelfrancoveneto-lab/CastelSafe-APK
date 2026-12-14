@@ -1,0 +1,1 @@
+Sulla mappa il radar si spegne anche dalla X nel suo pannello. Il menu dei livelli non resta più coperto dal pannello del radar né dai crediti della mappa, anche sui telefoni piccoli o con i caratteri grandi.
