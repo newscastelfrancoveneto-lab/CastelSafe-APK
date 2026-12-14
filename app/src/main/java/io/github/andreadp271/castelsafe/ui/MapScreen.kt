@@ -324,6 +324,16 @@ fun MapScreen(nav: Nav) {
     Box(Modifier.fillMaxSize()) {
         AndroidView({ (map.parent as? android.view.ViewGroup)?.removeView(map); map }, Modifier.fillMaxSize())
 
+        // attribuzione: anche lei prima dei pulsanti, se no copre il fondo del menu livelli (interruttore radar) sui telefoni bassi
+        Text(
+            if (radarOn) "© OpenStreetMap contributors · Radar-DPC (CC BY-SA)" else "© OpenStreetMap contributors",
+            Modifier.align(Alignment.BottomEnd).background(Color.White.copy(alpha = 0.8f)).clickable { openUrl(ctx, "https://www.openstreetmap.org/copyright") }.padding(horizontal = 5.dp, vertical = 1.dp),
+            fontSize = 10.sp, color = Color(0xFF0078A8),
+        )
+
+        // Pannello radar prima dei pulsanti: così il menu livelli (con l'interruttore del radar) gli si apre sopra e non resta coperto sui telefoni stretti
+        if (radarOn) RadarControls(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 10.dp, top = 10.dp, end = 70.dp)) { map.invalidate() }
+
         // pulsanti in alto a destra, come il controllo della PWA
         Column(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 10.dp, end = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) {
             MapButton(onClick = { menuOpen = !menuOpen; popupState.value = null }) { Icon(painterResource(R.drawable.ic_layers), "Livelli mappa") }
@@ -356,14 +366,6 @@ fun MapScreen(nav: Nav) {
             }
         }
 
-        if (radarOn) RadarControls(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 10.dp, top = 10.dp, end = 70.dp)) { map.invalidate() }
-
-        // attribuzione
-        Text(
-            if (radarOn) "© OpenStreetMap contributors · Radar-DPC (CC BY-SA)" else "© OpenStreetMap contributors",
-            Modifier.align(Alignment.BottomEnd).background(Color.White.copy(alpha = 0.8f)).clickable { openUrl(ctx, "https://www.openstreetmap.org/copyright") }.padding(horizontal = 5.dp, vertical = 1.dp),
-            fontSize = 10.sp, color = Color(0xFF0078A8),
-        )
 
         popup?.let { p -> PopupCard(p, Modifier.align(Alignment.BottomCenter)) { popupState.value = null } }
     }
@@ -448,6 +450,7 @@ private fun RadarControls(modifier: Modifier, onChange: () -> Unit) {
                         valueRange = 0f..(frames.size - 1).toFloat(), steps = (frames.size - 2).coerceAtLeast(0), modifier = Modifier.height(28.dp),
                     )
                 }
+                IconButton(onClick = { MapFocus.radar.value = false }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Close, "Spegni radar") }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Opacità", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
