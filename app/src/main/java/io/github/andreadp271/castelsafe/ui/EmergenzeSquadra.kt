@@ -48,9 +48,9 @@ internal fun LazyListScope.squadraItems(em: Em) {
     // messaggi nuovi dal COC
     items(em.messaggi.filter { it["letto"] == null || it["letto"] is JsonNull }, key = { "m" + it.s("id") }) { m ->
         Scheda(AMBRA) {
-            TestataScheda(Icons.AutoMirrored.Filled.Chat, AMBRA, "Messaggio dal COC", ora(m.n("t") ?: 0) + if (m.s("a").isEmpty()) " · a tutte le squadre" else "")
+            TestataScheda(ic("msg"), AMBRA, "Messaggio dal COC", ora(m.n("t") ?: 0) + if (m.s("a").isEmpty()) " · a tutte le squadre" else "")
             Text(m.s("testo"), style = MaterialTheme.typography.bodyLarge)
-            Button({ em.esegui { Emergenze.letto(m.s("id")) } }, Modifier.fillMaxWidth()) { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Ricevuto") }
+            Button({ em.esegui { Emergenze.letto(m.s("id")) } }, Modifier.fillMaxWidth()) { Icon(ic("check"), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Ricevuto") }
         }
     }
 
@@ -68,18 +68,18 @@ internal fun LazyListScope.squadraItems(em: Em) {
     item(key = "post") {
         val ctx = LocalContext.current
         if (mia == null) Scheda(padding = 14.dp) {
-            TestataScheda(Icons.Outlined.Place, MaterialTheme.colorScheme.onSurfaceVariant, "Nessuna postazione assegnata", "Attendi indicazioni o chiama la sala operativa.")
+            TestataScheda(ic("pin"), MaterialTheme.colorScheme.onSurfaceVariant, "Nessuna postazione assegnata", "Attendi indicazioni o chiama la sala operativa.")
             FilledTonalButton({ em.cambiaPostazione(s) }, Modifier.fillMaxWidth()) { Text("Scegli la postazione") }
         } else Scheda(colore(mia.s("colore")), padding = 14.dp) {
-            TestataScheda(if (mia.s("id") == "coc") Icons.Filled.Home else Icons.Filled.Place, colore(mia.s("colore")), mia.s("nome"), if (mia.s("id") == "coc") "Sede COC" else null) {
-                IconButton({ em.cambiaPostazione(s) }) { Icon(Icons.Filled.SwapHoriz, "Cambia postazione", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            TestataPost(mia, mia.s("nome"), if (mia.s("id") == "coc") "Sede COC" else null) {
+                IconButton({ em.cambiaPostazione(s) }) { Icon(ic("pin"), "Cambia postazione", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (mia.s("note").isNotEmpty()) Riquadro { Text(mia.s("note"), style = MaterialTheme.typography.bodyMedium) }
             val altre = (em.squadre + em.st.list("altre")).filter { it.s("postazione_id") == mia.s("id") && it.s("id") != sid }
             if (altre.isNotEmpty()) Muted("Con voi: " + altre.joinToString(", ") { it.nome() })
             val lat = mia.d("lat"); val lon = mia.d("lon")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (lat != null && lon != null) Button({ navigateTo(ctx, lat, lon, mia.s("nome")) }, Modifier.weight(1f)) { Icon(Icons.Filled.Navigation, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Naviga") }
+                if (lat != null && lon != null) Button({ navigateTo(ctx, lat, lon, mia.s("nome")) }, Modifier.weight(1f)) { Icon(ic("naviga"), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Naviga") }
                 if (s.s("posizione") != "In postazione") OutlinedButton({ em.esegui { Emergenze.miaSquadra("posizione" to "In postazione") } }, Modifier.weight(1f)) { Text("Siamo arrivati", maxLines = 1) }
             }
         }
@@ -104,7 +104,7 @@ internal fun LazyListScope.squadraItems(em: Em) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     riga.forEach { k ->
                         FilledTonalButton({ em.chiedi(k) }, Modifier.weight(1f).heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                            Icon(iconaRich(k), null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
+                            Icon(ic(iconaRich(k)), null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
                             Text(Emergenze.richiesteNomi[k]?.replace("Messaggio", "Altro") ?: k, Modifier.weight(1f), maxLines = 2)
                         }
                     }
@@ -156,9 +156,9 @@ internal fun LazyListScope.squadraItems(em: Em) {
     }
 }
 
-internal fun iconaRich(k: String): ImageVector = when (k) {
-    "rinforzi" -> Icons.Filled.GroupAdd; "materiale" -> Icons.Filled.Build; "sanitario" -> Icons.Filled.MedicalServices
-    "rientro" -> Icons.Filled.Home; else -> Icons.AutoMirrored.Filled.Chat
+internal fun iconaRich(k: String): String = when (k) {
+    "rinforzi" -> "raccolta"; "materiale" -> "attrezzi"; "sanitario" -> "sanitario"
+    "rientro" -> "casa"; else -> "msg"
 }
 
 /** Sala operativa, responsabile, numeri utili e note del COC, con chiamata diretta. */
@@ -167,26 +167,26 @@ internal fun ContattiCoc(em: Em) {
     val c = em.dati
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (c.s("note").isNotEmpty()) Scheda(Color(0xFFCA8A04), padding = 14.dp) {
-            TestataScheda(Icons.Filled.EditNote, Color(0xFFCA8A04), "Note per le squadre")
+            TestataScheda(ic("doc"), Color(0xFFCA8A04), "Note per le squadre")
             Text(c.s("note"), style = MaterialTheme.typography.bodyMedium)
         }
         Panel(padding = 0.dp) {
-            Contatto(Icons.Filled.Sensors, Color(0xFF0E8A8A), "Sala operativa",
+            Contatto(ic("radio"), Color(0xFF0E8A8A), "Sala operativa",
                 listOf(c.s("gestore").ifEmpty { null }, c.s("radio").ifEmpty { null }?.let { "radio $it" }).filterNotNull().joinToString(" · ").ifEmpty { c.s("telefono").ifEmpty { "numero non indicato" } },
                 c.s("telefono"))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Contatto(Icons.Filled.Person, Color(0xFF64748B), c.s("capo_nome").ifEmpty { "Responsabile COC" },
+            Contatto(ic("persona"), Color(0xFF64748B), c.s("capo_nome").ifEmpty { "Responsabile COC" },
                 listOf(c.s("capo_ruolo").ifEmpty { "Responsabile COC" }, c.s("capo_email").ifEmpty { null }).filterNotNull().joinToString(" · "), c.s("capo_telefono"))
             c.list("contatti").forEach { k ->
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Contatto(Icons.Filled.Call, MaterialTheme.colorScheme.primary, k.s("nome").ifEmpty { "Numero" }, k.s("telefono"), k.s("telefono"))
+                Contatto(ic("phone"), MaterialTheme.colorScheme.primary, k.s("nome").ifEmpty { "Numero" }, k.s("telefono"), k.s("telefono"))
             }
         }
     }
 }
 
 @Composable
-private fun Contatto(icona: ImageVector, c: Color, titolo: String, sotto: String, tel: String) {
+private fun Contatto(icona: androidx.compose.ui.graphics.painter.Painter, c: Color, titolo: String, sotto: String, tel: String) {
     Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
         TestataScheda(icona, c, titolo, sotto) { if (tel.isNotEmpty()) ChiamaBtn(tel, "Chiama $titolo") }
     }

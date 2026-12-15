@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -45,13 +46,13 @@ internal fun LazyListScope.richiesteAperte(em: Em) {
         val sq = em.squadra(r.s("sid"))
         val rosso = MaterialTheme.colorScheme.error
         Scheda(rosso) {
-            TestataScheda(Icons.Filled.NotificationsActive, rosso, Emergenze.richiesteNomi[r.s("tipo")] ?: r.s("tipo"),
+            TestataScheda(ic("campana"), rosso, Emergenze.richiesteNomi[r.s("tipo")] ?: r.s("tipo"),
                 "${sq?.nome() ?: r.s("squadra")} · ${ora(r.n("t") ?: 0)} (${fa(r.n("t") ?: 0)})") {
                 if (sq != null && sq.s("telefono").isNotEmpty()) ChiamaBtn(sq.s("telefono"), "Chiama il capo di ${sq.nome()}")
             }
             if (r.s("testo").isNotEmpty()) Text(r.s("testo"), style = MaterialTheme.typography.bodyMedium)
             Button({ em.esegui { Emergenze.gestita(r.s("id")) } }, Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Presa in carico")
+                Icon(ic("check"), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Presa in carico")
             }
         }
     }
@@ -63,8 +64,8 @@ internal fun LazyListScope.cocSquadre(em: Em, filtro: String, onFiltro: (String)
     item(key = "riepilogo") { Riepilogo(em, filtro, onFiltro) }
     item(key = "azioni") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton({ nuovaSquadra(em) }, Modifier.weight(1f)) { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Nuova squadra", maxLines = 1) }
-            OutlinedButton({ messaggio(em, null) }, Modifier.weight(1f)) { Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Messaggio a tutte", maxLines = 1) }
+            FilledTonalButton({ nuovaSquadra(em) }, Modifier.weight(1f)) { Icon(ic("piu"), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Nuova squadra", maxLines = 1) }
+            OutlinedButton({ messaggio(em, null) }, Modifier.weight(1f)) { Icon(ic("msg"), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Messaggio a tutte", maxLines = 1) }
         }
     }
     val ult = em.messaggi.takeLast(3).reversed()
@@ -126,7 +127,7 @@ private fun Riepilogo(em: Em, filtro: String, onFiltro: (String) -> Unit) {
             Surface({ onFiltro(if (filtro == "silenti") "" else "silenti") }, Modifier.fillMaxWidth().padding(top = 8.dp), shape = RoundedCornerShape(12.dp),
                 color = err.copy(alpha = if (filtro == "silenti") 0.18f else 0.08f), contentColor = err) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.Schedule, null, Modifier.size(18.dp))
+                    Icon(ic("orologio"), null, Modifier.size(18.dp))
                     Text("$zitte senza notizie da oltre 30 min", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     Text(if (filtro == "silenti") "Tutte" else "Mostra", style = MaterialTheme.typography.labelLarge)
                 }
@@ -156,7 +157,7 @@ private fun SquadraCard(em: Em, s: JsonObject) {
                 }
             }
             if (s.s("telefono").isNotEmpty()) ChiamaBtn(s.s("telefono"), "Chiama il capo di ${s.nome()}")
-            Icon(if (aperta) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (aperta) "Chiudi" else "Apri", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(ic("giu"), if (aperta) "Chiudi" else "Apri", Modifier.size(22.dp).rotate(if (aperta) 180f else 0f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (aperta) {
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
@@ -175,19 +176,19 @@ private fun SquadraCard(em: Em, s: JsonObject) {
                 Text(s.s("codice"), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Spacer(Modifier.weight(1f))
                 val lat = p?.d("lat"); val lon = p?.d("lon")
-                if (lat != null && lon != null) IconButton({ navigateTo(ctx, lat, lon, p.s("nome")) }) { Icon(Icons.Filled.Navigation, "Naviga alla postazione") }
-                IconButton({ invito(ctx, s) }) { Icon(Icons.Filled.Share, "Condividi l'invito") }
+                if (lat != null && lon != null) IconButton({ navigateTo(ctx, lat, lon, p.s("nome")) }) { Icon(ic("naviga"), "Naviga alla postazione") }
+                IconButton({ invito(ctx, s) }) { Icon(ic("qr"), "Condividi l'invito", Modifier.size(22.dp)) }
                 Box {
                     IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Altre azioni") }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem({ Text("Nuovo codice di accesso") }, {
                             menu = false
                             em.mostra { c -> ConfermaDialog("Nuovo codice", "La squadra ${s.nome()} dovrà rientrare con il nuovo codice. Procedere?", "Genera", true, { em.esegui { Emergenze.nuovoCodice(s.s("id")) } }, c) }
-                        }, leadingIcon = { Icon(Icons.Filled.Key, null) })
+                        }, leadingIcon = { Icon(ic("chiave"), null) })
                         DropdownMenuItem({ Text("Elimina squadra", color = MaterialTheme.colorScheme.error) }, {
                             menu = false
                             em.mostra { c -> ConfermaDialog("Elimina squadra", "Eliminare ${s.nome()}? Non si può annullare.", "Elimina", true, { em.esegui { Emergenze.squadraElimina(s.s("id")) } }, c) }
-                        }, leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) })
+                        }, leadingIcon = { Icon(ic("elimina"), null, tint = MaterialTheme.colorScheme.error) })
                     }
                 }
             }
@@ -258,7 +259,7 @@ private fun nuovaSquadra(em: Em) = em.mostra { chiudi ->
 // ---------------------------------------------------------------- postazioni
 internal fun LazyListScope.cocPostazioni(em: Em, vaiAllaMappa: () -> Unit) {
     item(key = "nuova") {
-        FilledTonalButton(vaiAllaMappa) { Icon(Icons.Filled.AddLocationAlt, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Aggiungi dalla mappa") }
+        FilledTonalButton(vaiAllaMappa) { Icon(ic("piu"), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Aggiungi dalla mappa") }
     }
     items(em.postazioni, key = { "p" + it.s("id") }) { p ->
         val dentro = em.squadre.filter { it.s("postazione_id") == p.s("id") }
@@ -267,10 +268,10 @@ internal fun LazyListScope.cocPostazioni(em: Em, vaiAllaMappa: () -> Unit) {
         val lat = p.d("lat"); val lon = p.d("lon")
         Scheda(padding = 14.dp) {
             val persone = dentro.sumOf { it.strs("membri").size }
-            TestataScheda(if (coc) Icons.Filled.Home else Icons.Filled.Place, colore(p.s("colore")), p.s("nome"),
+            TestataPost(p, p.s("nome"),
                 (if (coc) "Sede COC · " else "") + if (dentro.isEmpty()) "nessuna squadra" else "${dentro.size} ${if (dentro.size == 1) "squadra" else "squadre"} · $persone ${if (persone == 1) "persona" else "persone"}") {
-                if (lat != null && lon != null) IconButton({ navigateTo(ctx, lat, lon, p.s("nome")) }) { Icon(Icons.Filled.Navigation, "Naviga a ${p.s("nome")}", tint = MaterialTheme.colorScheme.primary) }
-                if (!coc) IconButton({ modificaPostazione(em, p) }) { Icon(Icons.Filled.Edit, "Modifica ${p.s("nome")}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (lat != null && lon != null) IconButton({ navigateTo(ctx, lat, lon, p.s("nome")) }) { Icon(ic("naviga"), "Naviga a ${p.s("nome")}", tint = MaterialTheme.colorScheme.primary) }
+                if (!coc) IconButton({ modificaPostazione(em, p) }) { Icon(ic("modifica"), "Modifica ${p.s("nome")}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (p.s("note").isNotEmpty()) Muted(p.s("note"), Modifier.padding(start = 52.dp))
             if (dentro.isNotEmpty()) Riquadro {
@@ -284,7 +285,7 @@ internal fun LazyListScope.cocPostazioni(em: Em, vaiAllaMappa: () -> Unit) {
     val senza = em.squadre.filter { it.s("postazione_id").isEmpty() }
     if (senza.isNotEmpty()) item(key = "senza") {
         Scheda(padding = 14.dp) {
-            TestataScheda(Icons.Outlined.Place, MaterialTheme.colorScheme.onSurfaceVariant, "Senza postazione", "${senza.size} da assegnare")
+            TestataScheda(ic("pin"), MaterialTheme.colorScheme.onSurfaceVariant, "Senza postazione", "${senza.size} da assegnare")
             Riquadro { senza.forEachIndexed { i, s -> if (i > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant); RigaSquadra(em, s) } }
         }
     }
@@ -300,7 +301,7 @@ private fun RigaSquadra(em: Em, s: JsonObject) {
             val n = s.strs("membri").size
             Muted("${Emergenze.statiNomi[s.stato()]} · $n ${if (n == 1) "persona" else "persone"}")
         }
-        IconButton({ em.cambiaPostazione(s) }, Modifier.size(40.dp)) { Icon(Icons.Filled.SwapHoriz, "Sposta ${s.nome()}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        IconButton({ em.cambiaPostazione(s) }, Modifier.size(40.dp)) { Icon(ic("pin"), "Sposta ${s.nome()}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (s.s("telefono").isNotEmpty()) ChiamaBtn(s.s("telefono"), "Chiama ${s.nome()}", Modifier.size(40.dp))
     }
 }
@@ -329,14 +330,14 @@ internal fun modificaPostazione(em: Em, p: JsonObject?, lat0: Double? = null, lo
                     COLORI.forEach { c ->
                         Box(Modifier.size(32.dp).clip(CircleShape).clickable { col = c }, contentAlignment = Alignment.Center) {
                             Surface(Modifier.fillMaxSize(), shape = CircleShape, color = colore(c)) { }
-                            if (c == col) Icon(Icons.Filled.Check, "Scelto", Modifier.size(18.dp), tint = Color.White)
+                            if (c == col) Icon(ic("check"), "Scelto", Modifier.size(18.dp), tint = Color.White)
                         }
                     }
                 }
                 Muted("Icona")
                 val nomi = em.st.strs("icone").ifEmpty { NOMI_ICONE.keys.toList() }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    nomi.forEach { i -> FilterChip(i == icona, { icona = i }, { Text(NOMI_ICONE[i] ?: i) }) }
+                    nomi.forEach { i -> FilterChip(i == icona, { icona = i }, { Text(NOMI_ICONE[i] ?: i) }, leadingIcon = { Icon(ic(i), null, Modifier.size(18.dp)) }) }
                 }
                 if (p != null) TextButton({
                     chiudi()
@@ -357,12 +358,12 @@ internal fun modificaPostazione(em: Em, p: JsonObject?, lat0: Double? = null, lo
 }
 
 // ---------------------------------------------------------------- dati del COC
-private class Blocco(val titolo: String, val icona: androidx.compose.ui.graphics.vector.ImageVector, val colore: Long, val campi: List<Pair<String, String>>)
+private class Blocco(val titolo: String, val icona: String, val colore: Long, val campi: List<Pair<String, String>>)
 
 private val BLOCCHI_COC = listOf(
-    Blocco("Sala operativa", Icons.Filled.Sensors, 0xFF0E8A8A, listOf("gestore" to "Referente", "telefono" to "Telefono", "radio" to "Radio / canale")),
-    Blocco("Responsabile COC", Icons.Filled.Person, 0xFF64748B, listOf("capo_nome" to "Nome", "capo_ruolo" to "Ruolo", "capo_telefono" to "Telefono", "capo_email" to "Email")),
-    Blocco("Sede", Icons.Filled.Home, 0xFFFF6600, listOf("sede_nome" to "Nome", "sede_indirizzo" to "Indirizzo", "sede_lat" to "Latitudine", "sede_lon" to "Longitudine")),
+    Blocco("Sala operativa", "radio", 0xFF0E8A8A, listOf("gestore" to "Referente", "telefono" to "Telefono", "radio" to "Radio / canale")),
+    Blocco("Responsabile COC", "persona", 0xFF64748B, listOf("capo_nome" to "Nome", "capo_ruolo" to "Ruolo", "capo_telefono" to "Telefono", "capo_email" to "Email")),
+    Blocco("Sede", "casa", 0xFFFF6600, listOf("sede_nome" to "Nome", "sede_indirizzo" to "Indirizzo", "sede_lat" to "Latitudine", "sede_lon" to "Longitudine")),
 )
 
 private fun JsonObject.datoCoc(k: String) = if (k.startsWith("sede_l")) d(k)?.toString().orEmpty() else s(k)
@@ -372,7 +373,7 @@ internal fun LazyListScope.cocDati(em: Em) {
     BLOCCHI_COC.forEach { b ->
         item(key = b.titolo) {
             Scheda(padding = 14.dp) {
-                TestataScheda(b.icona, Color(b.colore), b.titolo) {
+                TestataScheda(ic(b.icona), Color(b.colore), b.titolo) {
                     TextButton({ modificaBlocco(em, b) }) { Text("Modifica") }
                 }
                 Column(Modifier.padding(start = 52.dp)) { b.campi.forEach { (k, l) -> RigaCampo(l, c.datoCoc(k)) } }
@@ -381,7 +382,7 @@ internal fun LazyListScope.cocDati(em: Em) {
     }
     item(key = "contatti") {
         Scheda(padding = 14.dp) {
-            TestataScheda(Icons.Filled.Contacts, MaterialTheme.colorScheme.primary, "Numeri utili", "Li vedono anche le squadre") {
+            TestataScheda(ic("phone"), MaterialTheme.colorScheme.primary, "Numeri utili", "Li vedono anche le squadre") {
                 TextButton({ modificaDatoCoc(em, "contatti", "Numeri utili") }) { Text("Modifica") }
             }
             val k = c.list("contatti")
@@ -393,7 +394,7 @@ internal fun LazyListScope.cocDati(em: Em) {
     }
     item(key = "note") {
         Scheda(padding = 14.dp) {
-            TestataScheda(Icons.Filled.EditNote, Color(0xFFCA8A04), "Note per le squadre") {
+            TestataScheda(ic("doc"), Color(0xFFCA8A04), "Note per le squadre") {
                 TextButton({ modificaDatoCoc(em, "note", "Note per le squadre") }) { Text("Modifica") }
             }
             Text(c.s("note").ifEmpty { "Nessuna nota." }, Modifier.padding(start = 52.dp), style = MaterialTheme.typography.bodyMedium,
@@ -456,10 +457,10 @@ internal fun LazyListScope.cocDiario(em: Em, filtroSq: String, onFiltro: (String
             FilterChip(filtroSq.isNotEmpty(), {
                 em.mostra { c -> ScegliDialog("Mostra le voci di", listOf("" to "Tutte le squadre") + em.squadre.sortedBy { it.nome().lowercase() }.map { it.s("id") to it.nome() }, filtroSq, onFiltro, c) }
             }, { Text(em.squadra(filtroSq)?.nome() ?: "Tutte le squadre", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                Modifier.weight(1f, fill = false), leadingIcon = { Icon(Icons.Filled.FilterList, null, Modifier.size(18.dp)) },
-                trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp)) })
+                Modifier.weight(1f, fill = false),
+                trailingIcon = { Icon(ic("giu"), null, Modifier.size(18.dp)) })
             Spacer(Modifier.weight(0.01f))
-            TextButton({ share(ctx, reportTesto(em)) }) { Icon(Icons.Filled.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Report") }
+            TextButton({ share(ctx, reportTesto(em)) }) { Icon(ic("stampa"), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Report") }
         }
     }
     val voci = em.st.list("diario").filter { filtroSq.isEmpty() || it.s("sid") == filtroSq }.takeLast(300).reversed()
@@ -477,7 +478,7 @@ internal fun LazyListScope.cocDiario(em: Em, filtroSq: String, onFiltro: (String
     }
     item(key = "fine") {
         Scheda(padding = 14.dp) {
-            TestataScheda(Icons.Filled.Flag, MaterialTheme.colorScheme.error, "Fine dell'evento", "Azzera diario, messaggi, richieste e presenze dopo averne salvato una copia sul server. Squadre e postazioni restano.")
+            TestataScheda(ic("pericolo"), MaterialTheme.colorScheme.error, "Fine dell'evento", "Azzera diario, messaggi, richieste e presenze dopo averne salvato una copia sul server. Squadre e postazioni restano.")
             OutlinedButton({
                 em.mostra { c -> ConfermaDialog("Concludi evento", "Azzerare diario, messaggi, richieste e presenze? Il server ne tiene una copia.", "Concludi", true, { em.esegui { Emergenze.concludiEvento() } }, c) }
             }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),

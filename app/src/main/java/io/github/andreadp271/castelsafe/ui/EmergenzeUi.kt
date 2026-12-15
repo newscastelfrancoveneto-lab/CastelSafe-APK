@@ -9,9 +9,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,7 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.painterResource
+import io.github.andreadp271.castelsafe.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -165,7 +165,7 @@ internal fun RigaCampo(label: String, valore: String, onModifica: (() -> Unit)? 
             valore.ifBlank { "non indicato" }, Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium,
             color = if (valore.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface,
         )
-        if (onModifica != null) Icon(Icons.Default.Edit, "Modifica $label", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+        if (onModifica != null) Icon(ic("modifica"), "Modifica $label", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
     }
 }
 
@@ -259,13 +259,36 @@ internal fun Em.chiedi(tipo: String) = mostra { chiudi ->
         onOk = { t -> esegui { Emergenze.richiesta(tipo, t) } }, onChiudi = chiudi)
 }
 
-/** Icona su un cerchio tenue del suo colore: si legge bene col tema chiaro e con quello scuro. */
+/** Icona a tratto del gestionale web per chiave (vedi [ICONE_EM]); le chiavi sconosciute diventano "casa", come sul web. */
 @Composable
-internal fun IconaTonda(icona: ImageVector, c: Color, size: Dp = 40.dp) {
-    Box(Modifier.size(size).clip(CircleShape).background(c.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-        Icon(icona, null, Modifier.size(size * 0.55f), tint = c)
+internal fun ic(k: String): Painter = painterResource(ICONE_EM[k] ?: R.drawable.em_casa)
+
+/** Cerchio pieno del suo colore con l'icona bianca, come `.ico` della pagina web (scura se il colore è chiaro, es. tema scuro). */
+@Composable
+internal fun IconaTonda(icona: Painter, c: Color, size: Dp = 40.dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(c), contentAlignment = Alignment.Center) {
+        Icon(icona, null, Modifier.size(size * 0.52f), tint = if (c.luminance() > 0.6f) Color(0xFF1E1E1E) else Color.White)
     }
 }
+
+/** Sede COC: triangolo blu su cerchio arancio, il simbolo della Protezione Civile di CastelSafe. */
+@Composable
+internal fun BadgeSedeCoc(size: Dp = 40.dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(Color(0xFFFF6600)), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Image(painterResource(R.drawable.em_sede_coc), "Sede COC", Modifier.size(size * 0.55f))
+    }
+}
+
+/** Icona di una postazione: la sua icona nel suo colore, o il simbolo della sede COC. */
+@Composable
+internal fun IconaPost(p: JsonObject, size: Dp = 40.dp) {
+    if (p.s("id") == "coc") BadgeSedeCoc(size) else IconaTonda(ic(p.s("icona")), colore(p.s("colore")), size)
+}
+
+/** Testata di una postazione. */
+@Composable
+internal fun TestataPost(p: JsonObject, titolo: String, sotto: String? = null, azioni: @Composable RowScope.() -> Unit = {}) =
+    TestataScheda({ IconaPost(p) }, titolo, sotto, azioni)
 
 /** Scheda come i Panel dell'app; [evidenza] la contorna e la tinge appena (richieste, messaggi, postazione assegnata). */
 @Composable
@@ -289,9 +312,13 @@ internal fun Riquadro(modifier: Modifier = Modifier, content: @Composable Column
 
 /** Testata di una scheda: icona tonda, titolo, sottotitolo e azioni a destra. */
 @Composable
-internal fun TestataScheda(icona: ImageVector, c: Color, titolo: String, sotto: String? = null, azioni: @Composable RowScope.() -> Unit = {}) {
+internal fun TestataScheda(icona: Painter, c: Color, titolo: String, sotto: String? = null, azioni: @Composable RowScope.() -> Unit = {}) =
+    TestataScheda({ IconaTonda(icona, c, 40.dp) }, titolo, sotto, azioni)
+
+@Composable
+internal fun TestataScheda(icona: @Composable () -> Unit, titolo: String, sotto: String? = null, azioni: @Composable RowScope.() -> Unit = {}) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        IconaTonda(icona, c, 40.dp)
+        icona()
         Column(Modifier.weight(1f)) {
             Text(titolo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (!sotto.isNullOrEmpty()) Muted(sotto)
@@ -304,5 +331,5 @@ internal fun TestataScheda(icona: ImageVector, c: Color, titolo: String, sotto: 
 @Composable
 internal fun ChiamaBtn(tel: String, descr: String, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    FilledTonalIconButton({ dial(ctx, tel) }, modifier) { Icon(Icons.Filled.Call, descr, Modifier.size(20.dp)) }
+    FilledTonalIconButton({ dial(ctx, tel) }, modifier) { Icon(ic("phone"), descr, Modifier.size(20.dp)) }
 }

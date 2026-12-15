@@ -1,0 +1,47 @@
+package io.github.andreadp271.castelsafe.ui
+
+import io.github.andreadp271.castelsafe.R
+
+// Generato da squadre/static/index.html (ICON_SVG) di CastelSafe web: non modificare a mano.
+/** Icone a tratto del gestionale web, per chiave (le chiavi delle postazioni sono quelle di server.py ICONE). */
+internal val ICONE_EM: Map<String, Int> = mapOf(
+    "phone" to R.drawable.em_phone,
+    "naviga" to R.drawable.em_naviga,
+    "qr" to R.drawable.em_qr,
+    "centra" to R.drawable.em_centra,
+    "modifica" to R.drawable.em_modifica,
+    "piu" to R.drawable.em_piu,
+    "mappa" to R.drawable.em_mappa,
+    "persona" to R.drawable.em_persona,
+    "pin" to R.drawable.em_pin,
+    "elimina" to R.drawable.em_elimina,
+    "chiave" to R.drawable.em_chiave,
+    "esci" to R.drawable.em_esci,
+    "check" to R.drawable.em_check,
+    "mail" to R.drawable.em_mail,
+    "casa" to R.drawable.em_casa,
+    "comando" to R.drawable.em_comando,
+    "tenda" to R.drawable.em_tenda,
+    "raccolta" to R.drawable.em_raccolta,
+    "mezzi" to R.drawable.em_mezzi,
+    "sanitario" to R.drawable.em_sanitario,
+    "protezione" to R.drawable.em_protezione,
+    "attrezzi" to R.drawable.em_attrezzi,
+    "radio" to R.drawable.em_radio,
+    "acqua" to R.drawable.em_acqua,
+    "ristoro" to R.drawable.em_ristoro,
+    "fuoco" to R.drawable.em_fuoco,
+    "energia" to R.drawable.em_energia,
+    "cantiere" to R.drawable.em_cantiere,
+    "pericolo" to R.drawable.em_pericolo,
+    "pc" to R.drawable.em_pc,
+    "giu" to R.drawable.em_giu,
+    "wa" to R.drawable.em_wa,
+    "msg" to R.drawable.em_msg,
+    "doc" to R.drawable.em_doc,
+    "campana" to R.drawable.em_campana,
+    "stampa" to R.drawable.em_stampa,
+    "orologio" to R.drawable.em_orologio,
+    "gps" to R.drawable.em_gps,
+    "parcheggio" to R.drawable.em_parcheggio,
+)

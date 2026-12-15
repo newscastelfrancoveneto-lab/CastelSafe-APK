@@ -15,7 +15,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -61,7 +60,7 @@ private fun EmergenzeLogin(onEntrato: () -> Unit) {
     }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(screenPadding)) {
         Panel {
-            TestataScheda(Icons.Filled.Shield, MaterialTheme.colorScheme.primary, "Accesso riservato", "Per il COC e per le squadre di protezione civile")
+            TestataScheda(ic("protezione"), MaterialTheme.colorScheme.primary, "Accesso riservato", "Per il COC e per le squadre di protezione civile")
             Spacer(Modifier.height(16.dp))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf(false to "Squadra", true to "COC").forEachIndexed { i, (v, label) ->
@@ -123,7 +122,7 @@ private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () 
         Column(Modifier.fillMaxSize()) {
             Bar("Gestione emergenze", sotto, onBack = onBack, actions = {
                 IconButton({ dialogo = { chiudi -> ConfermaDialog("Esci", "Uscire dal gestionale? Per rientrare servirà di nuovo ${if (em?.coc == true) "la password" else "il codice"}.", "Esci", false, onLogout, chiudi) } }) {
-                    Icon(Icons.AutoMirrored.Filled.Logout, "Esci dal gestionale")
+                    Icon(ic("esci"), "Esci dal gestionale")
                 }
             })
             if (em == null) {
@@ -154,7 +153,7 @@ private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () 
                     voci.forEachIndexed { i, v ->
                         NavigationBarItem(t == i, { tab = i },
                             icon = {
-                                if (v == "Squadre" && aperte > 0) BadgedBox({ Badge { Text("$aperte") } }) { Icon(iconaTab(v), null) } else Icon(iconaTab(v), null)
+                                if (v == "Squadre" && aperte > 0) BadgedBox({ Badge { Text("$aperte") } }) { Icon(ic(iconaTab(v)), null, Modifier.size(24.dp)) } else Icon(ic(iconaTab(v)), null, Modifier.size(24.dp))
                             },
                             label = { Text(v, maxLines = 1) })
                     }
@@ -166,7 +165,7 @@ private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () 
     }
 }
 
-private fun iconaTab(v: String): ImageVector = when (v) {
-    "Postazioni" -> Icons.Filled.Place; "Squadre" -> Icons.Filled.Groups; "COC" -> Icons.Filled.Call
-    "Diario" -> Icons.Filled.Description; "Mappa" -> Icons.Filled.Map; else -> Icons.Filled.Person
+private fun iconaTab(v: String): String = when (v) {
+    "Postazioni" -> "pin"; "Squadre" -> "raccolta"; "COC" -> "phone"
+    "Diario" -> "doc"; "Mappa" -> "mappa"; else -> "persona"
 }

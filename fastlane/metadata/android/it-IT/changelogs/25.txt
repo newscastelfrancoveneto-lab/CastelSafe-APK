@@ -1,1 +1,1 @@
-Gestione emergenze rifatta nel tema dell'app (anche scuro): barra in alto, schede compatte, chiamata rapida, nomi delle postazioni sulla mappa, un solo «Modifica» per blocco nei dati del COC.
+Gestione emergenze rifatta nel tema dell'app (anche scuro), con le stesse icone della versione web: barra in alto, schede compatte, chiamata rapida, segnaposto con icona, persone e nome sulla mappa, un solo «Modifica» per blocco nei dati del COC.

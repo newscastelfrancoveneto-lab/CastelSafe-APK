@@ -7,11 +7,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Satellite
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -22,6 +18,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import io.github.andreadp271.castelsafe.R
 import io.github.andreadp271.castelsafe.data.Emergenze
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
@@ -38,36 +36,80 @@ private val SATELLITE = object : OnlineTileSourceBase("EsriSat", 0, 19, 256, "",
     override fun getTileURLString(t: Long) = baseUrl + MapTileIndex.getZoom(t) + "/" + MapTileIndex.getY(t) + "/" + MapTileIndex.getX(t)
 }
 
+private const val TESTO = 0xFF1F2937.toInt()
+
+/** Etichetta bianca arrotondata centrata in [cx], con il bordo [bordo] e il pallino [pallino] a sinistra se ci sono. */
+private fun Canvas.etichetta(dn: Float, testo: String, cx: Float, top: Float, tp: Paint, bordo: Int? = null, pallino: Int? = null) {
+    val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    val padX = 7 * dn; val h = 19 * dn; val dot = if (pallino != null) 14 * dn else 0f
+    val w = tp.measureText(testo) + 2 * padX + dot
+    val r = RectF(cx - w / 2f, top, cx + w / 2f, top + h)
+    p.color = 0x40000000; drawRoundRect(RectF(r.left, r.top + dn, r.right, r.bottom + dn), h / 2, h / 2, p)
+    p.color = android.graphics.Color.WHITE; drawRoundRect(r, h / 2, h / 2, p)
+    if (bordo != null) {
+        p.style = Paint.Style.STROKE; p.strokeWidth = 2 * dn; p.color = bordo
+        drawRoundRect(RectF(r.left + dn, r.top + dn, r.right - dn, r.bottom - dn), h / 2, h / 2, p); p.style = Paint.Style.FILL
+    }
+    if (pallino != null) { p.color = pallino; drawCircle(r.left + 5 * dn + 5 * dn, r.centerY(), 5 * dn, p) }
+    tp.textAlign = Paint.Align.LEFT
+    drawText(testo, r.left + padX + dot, r.centerY() - (tp.descent() + tp.ascent()) / 2f, tp)
+}
+
+private fun accorcia(s: String, max: Int = 24) = if (s.length > max) s.take(max - 1).trimEnd() + "…" else s
+
 /**
- * Segnaposto con il nome sotto: cerchio colorato col bordo bianco (con [lettera] dentro, se c'è)
- * e un'etichetta bianca arrotondata. Restituisce l'immagine e l'ancora verticale (centro del cerchio).
+ * Segnaposto di una postazione come sulla pagina web: cerchio del suo colore col bordo bianco e l'icona bianca,
+ * le persone presenti in un'etichetta scura in alto a destra e, in più, il nome sotto.
+ * La sede COC è il triangolo blu su cerchio arancio. Restituisce l'immagine e l'ancora (centro del cerchio).
  */
-private fun pin(ctx: android.content.Context, colore: Int, nome: String, diam: Float, lettera: String? = null): Pair<BitmapDrawable, Float> {
+private fun pinPostazione(ctx: android.content.Context, p: kotlinx.serialization.json.JsonObject, persone: Int): Triple<BitmapDrawable, Float, Float> {
     val dn = ctx.resources.displayMetrics.density
-    val d = diam * dn
-    val testo = if (nome.length > 22) nome.take(21).trimEnd() + "…" else nome
-    val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11.5f * dn; typeface = Typeface.DEFAULT_BOLD; color = 0xFF1F1F1F.toInt(); textAlign = Paint.Align.CENTER }
-    val padX = 6 * dn; val hEt = 18 * dn; val gap = 2 * dn
-    val wEt = tp.measureText(testo) + 2 * padX
-    val w = maxOf(d, wEt) + 2 * dn
-    val h = d + gap + hEt + 2 * dn
+    val coc = p.s("id") == "coc"
+    val d = (if (coc) 34 else 38) * dn
+    val bordo = (if (coc) 2 else 3) * dn
+    val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11.5f * dn; typeface = Typeface.DEFAULT_BOLD; color = TESTO }
+    val bp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f * dn; typeface = Typeface.DEFAULT_BOLD; color = android.graphics.Color.WHITE; textAlign = Paint.Align.CENTER }
+    val nome = accorcia(p.s("nome"))
+    val wNome = tp.measureText(nome) + 14 * dn
+    val badge = if (persone > 0 && !coc) persone.toString() else null   // sul web la sede COC non ha il contatore
+    val wBadge = badge?.let { maxOf(bp.measureText(it) + 12 * dn, 17 * dn) } ?: 0f
+    val sporge = if (badge != null) 11 * dn + 2 * dn else 2 * dn      // il contatore sporge a destra come sul web (right: -11px)
+    val padTop = if (badge != null) 10 * dn else 2 * dn               // e in alto (top: -8px)
+    val w = maxOf(d + 2 * sporge, wNome) + 4 * dn
+    val h = padTop + d + 3 * dn + 19 * dn + 3 * dn
     val bmp = Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    val cx = w / 2f; val cy = d / 2f + dn
-    p.color = 0x33000000; c.drawCircle(cx, cy + dn, d / 2f, p)
-    p.color = android.graphics.Color.WHITE; c.drawCircle(cx, cy, d / 2f, p)
-    p.color = colore; c.drawCircle(cx, cy, d / 2f - 2.5f * dn, p)
-    if (lettera != null) {
-        val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; textSize = d * 0.45f; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER }
-        c.drawText(lettera, cx, cy - (lp.descent() + lp.ascent()) / 2f, lp)
+    val pa = Paint(Paint.ANTI_ALIAS_FLAG)
+    val cx = w / 2f; val cy = padTop + d / 2f
+    pa.color = 0x59000000; c.drawCircle(cx, cy + 2 * dn, d / 2f, pa)
+    pa.color = android.graphics.Color.WHITE; c.drawCircle(cx, cy, d / 2f, pa)
+    pa.color = if (coc) 0xFFFF6600.toInt() else colore(p.s("colore")).toArgb(); c.drawCircle(cx, cy, d / 2f - bordo, pa)
+    val icona = if (coc) ContextCompat.getDrawable(ctx, R.drawable.em_sede_coc)!!.mutate()
+        else ContextCompat.getDrawable(ctx, ICONE_EM[p.s("icona")] ?: R.drawable.em_casa)!!.mutate().apply { setTint(android.graphics.Color.WHITE) }
+    val si = (if (coc) 18 else 19) * dn
+    icona.setBounds((cx - si / 2).toInt(), (cy - si / 2).toInt(), (cx + si / 2).toInt(), (cy + si / 2).toInt())
+    icona.draw(c)
+    if (badge != null) {
+        val bh = 17 * dn
+        val right = cx + d / 2f + 11 * dn; val top = cy - d / 2f - 8 * dn
+        val r = RectF(right - wBadge, top, right, top + bh)
+        pa.color = android.graphics.Color.WHITE; c.drawRoundRect(RectF(r.left - 2 * dn, r.top - 2 * dn, r.right + 2 * dn, r.bottom + 2 * dn), bh, bh, pa)
+        pa.color = TESTO; c.drawRoundRect(r, bh / 2, bh / 2, pa)
+        c.drawText(badge, r.centerX(), r.centerY() - (bp.descent() + bp.ascent()) / 2f, bp)
     }
-    val top = d + dn + gap
-    val r = RectF(cx - wEt / 2f, top, cx + wEt / 2f, top + hEt)
-    p.color = 0x40000000; c.drawRoundRect(RectF(r.left, r.top + dn, r.right, r.bottom + dn), hEt / 2, hEt / 2, p)
-    p.color = 0xF2FFFFFF.toInt(); c.drawRoundRect(r, hEt / 2, hEt / 2, p)
-    c.drawText(testo, cx, r.centerY() - (tp.descent() + tp.ascent()) / 2f, tp)
-    return BitmapDrawable(ctx.resources, bmp) to (cy / h)
+    c.etichetta(dn, nome, cx, padTop + d + 3 * dn, tp)
+    return Triple(BitmapDrawable(ctx.resources, bmp), 0.5f, cy / h)
+}
+
+/** Squadra col GPS acceso, come `.gpspin` della pagina web: etichetta bianca col nome, bordo e pallino del colore dello stato. */
+private fun pinSquadra(ctx: android.content.Context, nome: String, stato: Int, vecchia: Boolean): BitmapDrawable {
+    val dn = ctx.resources.displayMetrics.density
+    val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11.5f * dn; typeface = Typeface.DEFAULT_BOLD; color = TESTO }
+    val testo = accorcia(nome)
+    val w = tp.measureText(testo) + 14 * dn + 14 * dn + 4 * dn
+    val bmp = Bitmap.createBitmap(w.toInt(), (23 * dn).toInt(), Bitmap.Config.ARGB_8888)
+    Canvas(bmp).etichetta(dn, testo, w / 2f, 1 * dn, tp, bordo = stato, pallino = stato)
+    return BitmapDrawable(ctx.resources, bmp).apply { if (vecchia) alpha = 140 }
 }
 
 /** Mappa delle postazioni e (per il COC) delle squadre con il GPS acceso. Tenendo premuto si aggiunge una postazione. */
@@ -92,12 +134,13 @@ internal fun MappaEm(em: Em, onNuova: (Double, Double) -> Unit) {
                 val lat = p.d("lat"); val lon = p.d("lon")
                 if (lat != null && lon != null) {
                     val g = GeoPoint(lat, lon); punti += g
-                    val n = em.squadre.count { it.s("postazione_id") == p.s("id") }
-                    val (ic, ay) = pin(ctx, colore(p.s("colore")).toArgb(), p.s("nome"), 30f, if (p.s("id") == "coc") "C" else n.toString())
+                    val dentro = em.squadre.filter { it.s("postazione_id") == p.s("id") }
+                    val persone = dentro.sumOf { it.strs("membri").size }
+                    val (img, ax, ay) = pinPostazione(ctx, p, persone)
                     m.overlays.add(Marker(m).apply {
                         position = g; title = p.s("nome")
-                        snippet = listOf(if (n == 0) "nessuna squadra" else "$n ${if (n == 1) "squadra" else "squadre"}", p.s("note")).filter { it.isNotEmpty() }.joinToString(" · ")
-                        icon = ic; setAnchor(Marker.ANCHOR_CENTER, ay)
+                        snippet = listOf(if (dentro.isEmpty()) "nessuna squadra" else "${dentro.size} ${if (dentro.size == 1) "squadra" else "squadre"} · $persone ${if (persone == 1) "persona" else "persone"}", p.s("note")).filter { it.isNotEmpty() }.joinToString(" · ")
+                        icon = img; setAnchor(ax, ay)
                     })
                 }
             }
@@ -106,10 +149,11 @@ internal fun MappaEm(em: Em, onNuova: (Double, Double) -> Unit) {
                 val lat = g.d("lat"); val lon = g.d("lon")
                 if (lat != null && lon != null) {
                     val gp = GeoPoint(lat, lon); punti += gp
-                    val (ic, ay) = pin(ctx, statoColore(s.stato()).toArgb(), s.nome(), 18f)
+                    val vecchia = adesso() - (g.n("t") ?: 0) > 5 * 60
                     m.overlays.add(Marker(m).apply {
                         position = gp; title = s.nome(); snippet = "${Emergenze.statiNomi[s.stato()]} · GPS ${fa(g.n("t") ?: 0)}"
-                        icon = ic; setAnchor(Marker.ANCHOR_CENTER, ay)
+                        icon = pinSquadra(ctx, s.nome(), statoColore(s.stato()).toArgb(), vecchia)
+                        setAnchor(0.08f, 0.5f)
                     })
                 }
             }
@@ -126,7 +170,7 @@ internal fun MappaEm(em: Em, onNuova: (Double, Double) -> Unit) {
             color = MaterialTheme.colorScheme.surfaceContainerLowest, contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 4.dp,
         ) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(if (sat) Icons.Filled.Map else Icons.Filled.Satellite, null, Modifier.size(20.dp))
+                Icon(ic("mappa"), null, Modifier.size(20.dp))
                 Text(if (sat) "Mappa" else "Satellite", style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -136,14 +180,14 @@ internal fun MappaEm(em: Em, onNuova: (Double, Double) -> Unit) {
             Modifier.align(Alignment.BottomStart).padding(12.dp).widthIn(max = 320.dp), shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.95f), shadowElevation = 4.dp,
         ) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) { Surface(Modifier.fillMaxSize(), shape = CircleShape, color = MaterialTheme.colorScheme.primary) { } }
-                    Text("Postazioni: il numero è quante squadre ci sono", style = MaterialTheme.typography.labelMedium)
+                    BadgeSedeCoc(18.dp)
+                    Text("Sede COC · il numero sulle postazioni sono le persone", style = MaterialTheme.typography.labelMedium)
                 }
                 if (em.coc) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { STATI_ORDINE.take(3).forEach { Dot(statoColore(it), 6) } }
+                        Box(Modifier.width(18.dp), contentAlignment = Alignment.Center) { Dot(statoColore("impegnata"), 10) }
                         Text(if (conGps == 0) "Nessuna squadra col GPS acceso" else "Squadre col GPS ($conGps), colore dello stato", style = MaterialTheme.typography.labelMedium)
                     }
                     Muted("Tieni premuto sulla mappa per aggiungere una postazione")
