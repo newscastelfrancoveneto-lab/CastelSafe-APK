@@ -1,0 +1,1 @@
+Gestione emergenze: le squadre non si eliminano più, si archiviano. Una squadra archiviata esce dall'elenco e dalla mappa e il suo codice non vale più, ma dati e diario restano e si può ripristinare dalla sezione «Archiviate» in fondo alla lista.

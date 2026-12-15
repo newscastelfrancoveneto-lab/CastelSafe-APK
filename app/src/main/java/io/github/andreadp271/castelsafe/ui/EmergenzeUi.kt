@@ -84,6 +84,7 @@ internal class Em(
     val coc get() = st.s("ruolo") == "coc"
     val dati get() = st.obj("coc") ?: buildJsonObject { }
     val squadre get() = st.list("squadre")
+    val archiviate get() = st.list("archiviate")
     val sq get() = squadre.firstOrNull() ?: buildJsonObject { }
     val richieste get() = st.list("richieste")
     val messaggi get() = st.list("messaggi")

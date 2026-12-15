@@ -15,6 +15,7 @@ internal val ICONE_EM: Map<String, Int> = mapOf(
     "persona" to R.drawable.em_persona,
     "pin" to R.drawable.em_pin,
     "elimina" to R.drawable.em_elimina,
+    "archivio" to R.drawable.em_archivio,
     "chiave" to R.drawable.em_chiave,
     "esci" to R.drawable.em_esci,
     "check" to R.drawable.em_check,

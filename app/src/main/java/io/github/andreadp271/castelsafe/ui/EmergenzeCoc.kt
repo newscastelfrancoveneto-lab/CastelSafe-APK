@@ -78,7 +78,7 @@ internal fun LazyListScope.cocSquadre(em: Em, filtro: String, onFiltro: (String)
                 val stato = if (a.isNotEmpty()) (if (m.obj("letti")?.containsKey(a) == true) "ricevuto" else "non ancora letto") else "letto da $letti su ${sq.size}"
                 Column(Modifier.padding(top = 8.dp)) {
                     Text(m.s("testo"), style = MaterialTheme.typography.bodyMedium)
-                    Muted("${ora(m.n("t") ?: 0)} · ${if (a.isEmpty()) "a tutte" else em.squadra(a)?.nome() ?: "squadra eliminata"} · $stato")
+                    Muted("${ora(m.n("t") ?: 0)} · ${if (a.isEmpty()) "a tutte" else em.squadra(a)?.nome() ?: em.archiviate.firstOrNull { it.s("id") == a }?.let { "${it.nome()} (archiviata)" } ?: "squadra eliminata"} · $stato")
                 }
             }
         }
@@ -97,6 +97,35 @@ internal fun LazyListScope.cocSquadre(em: Em, filtro: String, onFiltro: (String)
     }
     if (elenco.isEmpty()) item(key = "vuoto") { Muted(if (filtro.isNotEmpty()) "Nessuna squadra con questo filtro." else "Nessuna squadra: creane una con «Nuova squadra».", Modifier.padding(4.dp)) }
     items(elenco, key = { it.s("id") }) { SquadraCard(em, it) }
+    if (em.archiviate.isNotEmpty()) item(key = "archiviate") { Archiviate(em) }
+}
+
+/** Squadre archiviate (al posto dell'eliminazione): fuori da liste e mappa, si possono ripristinare. */
+@Composable
+private fun Archiviate(em: Em) {
+    var aperto by rememberSaveable { mutableStateOf(false) }
+    val a = em.archiviate.sortedByDescending { it.n("archiviata") ?: 0L }
+    Panel(onClick = { aperto = !aperto }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(ic("archivio"), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f)) {
+                Text("Archiviate (${a.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Muted("Squadre tolte dall'elenco: si possono ripristinare")
+            }
+            Icon(ic("giu"), if (aperto) "Chiudi" else "Apri", Modifier.size(20.dp).rotate(if (aperto) 180f else 0f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (aperto) a.forEach { s ->
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(s.nome(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    val n = s.strs("membri").size
+                    Muted(listOf(s.s("provenienza"), "$n ${if (n == 1) "persona" else "persone"}", "archiviata ${ora(s.n("archiviata") ?: 0)}").filter { it.isNotEmpty() }.joinToString(" · "))
+                }
+                TextButton({ em.esegui { Emergenze.squadraRipristina(s.s("id")) } }) { Text("Ripristina") }
+            }
+        }
+    }
 }
 
 /** Conteggio delle squadre per stato (toccabile come filtro), persone, mezzi e squadre senza notizie. */
@@ -188,10 +217,13 @@ private fun SquadraCard(em: Em, s: JsonObject) {
                             menu = false
                             em.mostra { c -> ConfermaDialog("Nuovo codice", "La squadra ${s.nome()} dovrà rientrare con il nuovo codice. Procedere?", "Genera", true, { em.esegui { Emergenze.nuovoCodice(s.s("id")) } }, c) }
                         }, leadingIcon = { Icon(ic("chiave"), null) })
-                        DropdownMenuItem({ Text("Elimina squadra", color = MaterialTheme.colorScheme.error) }, {
+                        DropdownMenuItem({ Text("Archivia squadra") }, {
                             menu = false
-                            em.mostra { c -> ConfermaDialog("Elimina squadra", "Eliminare ${s.nome()}? Non si può annullare.", "Elimina", true, { em.esegui { Emergenze.squadraElimina(s.s("id")) } }, c) }
-                        }, leadingIcon = { Icon(ic("elimina"), null, tint = MaterialTheme.colorScheme.error) })
+                            em.mostra { c ->
+                                ConfermaDialog("Archivia squadra", "Archiviare ${s.nome()}? Esce dall'elenco e dalla mappa, chi è in servizio risulta uscito e il codice d'accesso smette di funzionare. " +
+                                    "Dati e diario restano: si può ripristinare da «Archiviate», in fondo alla lista.", "Archivia", false, { em.esegui { Emergenze.squadraArchivia(s.s("id")) } }, c)
+                            }
+                        }, leadingIcon = { Icon(ic("archivio"), null) })
                     }
                 }
             }

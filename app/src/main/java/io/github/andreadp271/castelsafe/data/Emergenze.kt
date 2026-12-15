@@ -84,7 +84,9 @@ object Emergenze {
     // --- solo COC ---
     suspend fun squadra(id: String?, vararg campi: Pair<String, Any?>) { call(if (id == null) "POST" else "PUT", if (id == null) "squadre" else "squadre/$id", corpo(*campi)) }
     suspend fun squadraNuova(vararg campi: Pair<String, Any?>): JsonObject = call("POST", "squadre", corpo(*campi))
-    suspend fun squadraElimina(id: String) { call("DELETE", "squadre/$id") }
+    /** Una squadra non si elimina: si archivia (esce da liste e mappa, il codice non vale più) e si può ripristinare. */
+    suspend fun squadraArchivia(id: String) { call("POST", "squadre/$id/archivia") }
+    suspend fun squadraRipristina(id: String) { call("POST", "squadre/$id/ripristina") }
     suspend fun nuovoCodice(id: String) { call("POST", "squadre/$id/nuovo-codice") }
     suspend fun postazione(id: String?, vararg campi: Pair<String, Any?>) { call(if (id == null) "POST" else "PUT", if (id == null) "postazioni" else "postazioni/$id", corpo(*campi)) }
     suspend fun postazioneElimina(id: String) { call("DELETE", "postazioni/$id") }
