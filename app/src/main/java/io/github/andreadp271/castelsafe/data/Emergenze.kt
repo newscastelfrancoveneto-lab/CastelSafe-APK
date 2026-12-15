@@ -7,8 +7,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -55,16 +53,6 @@ object Emergenze {
     /** Richiesta al COC (solo squadra): rinforzi, materiale, sanitario, rientro, altro. */
     suspend fun richiesta(tipo: String, testo: String) {
         call("POST", "richieste", buildJsonObject { put("tipo", tipo); put("testo", testo) })
-    }
-
-    /** La squadra sostituisce i propri dati con quelli della scheda (persone, mezzi e attrezzi compresi). */
-    suspend fun importaScheda(sc: SchedaRegione.Scheda) {
-        call("PUT", "mia-squadra", buildJsonObject {
-            put("provenienza", sc.provenienza); put("capo", sc.capo); put("telefono", sc.telefono)
-            put("membri", JsonArray(sc.membri.map(::JsonPrimitive)))
-            put("mezzi", JsonArray(sc.mezzi.map(::JsonPrimitive)))
-            put("attrezzi", JsonArray(sc.attrezzi.map(::JsonPrimitive)))
-        })
     }
 
     val statiNomi = mapOf("disponibile" to "Disponibile", "impegnata" to "In intervento", "trasferimento" to "In trasferimento", "fuori" to "Fuori servizio")

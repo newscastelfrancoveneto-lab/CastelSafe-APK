@@ -8,13 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.platform.LocalContext
-import io.github.andreadp271.castelsafe.data.SchedaRegione
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -111,42 +105,6 @@ private fun EmergenzeStato(onEsci: () -> Unit) {
         }
     }
     LaunchedEffect(Unit) { ricarica() }
-    val ctx = LocalContext.current
-    var bozza by remember { mutableStateOf<SchedaRegione.Scheda?>(null) }
-    var erroreScheda by remember { mutableStateOf<String?>(null) }
-    val scegli = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            runCatching { SchedaRegione.leggi(ctx, uri) }
-                .onSuccess { bozza = it; erroreScheda = if (it == null) "Il file non sembra una scheda di accreditamento squadra." else null }
-                .onFailure { erroreScheda = "Impossibile leggere il PDF." }
-        }
-    }
-    bozza?.let { b ->
-        AlertDialog(
-            onDismissRequest = { bozza = null },
-            title = { Text("Importa scheda") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(b.provenienza, fontWeight = FontWeight.SemiBold)
-                    Muted("Caposquadra: ${b.capo.ifEmpty { "—" }} · ${b.telefono.ifEmpty { "—" }}")
-                    Muted("${b.membri.size} persone: ${b.membri.joinToString(", ")}")
-                    if (b.mezzi.isNotEmpty()) Muted("Mezzi: ${b.mezzi.joinToString("; ")}")
-                    if (b.attrezzi.isNotEmpty()) Muted("Dotazioni: ${b.attrezzi.joinToString("; ")}")
-                    Text("Sostituisce persone, mezzi e dotazioni attuali della squadra.", style = MaterialTheme.typography.bodySmall)
-                }
-            },
-            confirmButton = {
-                TextButton({
-                    scope.launch {
-                        runCatching { Emergenze.importaScheda(b) }
-                            .onSuccess { bozza = null; ricarica() }
-                            .onFailure { if (it is Emergenze.NonAutorizzato) onEsci() else { erroreScheda = it.message; bozza = null } }
-                    }
-                }) { Text("Importa") }
-            },
-            dismissButton = { TextButton({ bozza = null }) { Text("Annulla") } },
-        )
-    }
     val d = st
     PullToRefreshBox(carico, ::ricarica, Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -175,12 +133,6 @@ private fun EmergenzeStato(onEsci: () -> Unit) {
                         Text(sq.s("nome"), fontWeight = FontWeight.SemiBold)
                         Muted(listOf(Emergenze.statiNomi[sq.s("stato")] ?: sq.s("stato"), postazioni[sq.s("postazione_id")] ?: "senza postazione", sq.s("provenienza"))
                             .filter { it.isNotEmpty() }.joinToString(" · "))
-                    }
-                }
-                if (!coc) {
-                    item {
-                        OutlinedButton({ scegli.launch(arrayOf("application/pdf")) }, Modifier.fillMaxWidth()) { Text("Importa scheda (PDF della Regione)") }
-                        erroreScheda?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }
                 }
                 if (!coc && d.list("altre").isNotEmpty()) {
