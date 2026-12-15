@@ -229,7 +229,7 @@ private fun WizardCorpo(em: Em, nuova: Boolean, onChiudi: () -> Unit, onAncora: 
                         Muted(if (l.isEmpty()) "La lista è vuota." else "Totale: ${l.size}")
                     }
                     "postazione_id" -> {
-                        em.postazioni.forEach { po -> Opzione(d.postazione == po.s("id"), { d.postazione = po.s("id"); vai(i + 1) }, { IconaPost(po, 32.dp) }, po.nome(), null) }
+                        em.postazioni.forEach { po -> Opzione(d.postazione == po.s("id"), { d.postazione = po.s("id"); vai(i + 1) }, { IconaPost(po, 32.dp) }, po.nome(), po.s("note").ifBlank { null }) }
                         Opzione(d.postazione.isEmpty(), { d.postazione = ""; vai(i + 1) }, { IconaTonda(ic("pin"), MaterialTheme.colorScheme.outline, 32.dp) },
                             if (nuova) "Decido più tardi" else "Non siamo in una postazione", null)
                     }

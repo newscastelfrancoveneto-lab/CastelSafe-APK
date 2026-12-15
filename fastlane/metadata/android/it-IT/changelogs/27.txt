@@ -1,0 +1,1 @@
+Gestione emergenze: l'importazione della scheda PDF della Regione legge le persone anche quando date, codici fiscali o nomi lunghi vanno a capo nelle celle. Nella scelta della postazione compaiono anche le note di ogni postazione.

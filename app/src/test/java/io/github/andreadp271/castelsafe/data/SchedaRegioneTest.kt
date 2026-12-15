@@ -55,6 +55,37 @@ class SchedaRegioneTest {
         assertEquals("3331234567", s.telefono)
     }
 
+    // celle strette (dati inventati): l'anno della data, l'ultima lettera del codice fiscale e i nomi lunghi vanno a capo
+    @Test fun leggeLeCelleAndateACapo() {
+        val s = SchedaRegione.leggi(listOf(
+            "MODULO ACCREDITAMENTO SQUADRA | IDENTIFICATIVO",
+            "SQUADRA 150002",
+            "Associazione: Gruppo di Prova - | Caposquadra",
+            "Nucleo di P.C. | Mario Rossi",
+            "Attivazione a cura di Regione del Veneto (id attivazione | Recapito caposquadra",
+            "58000) | 3330000000",
+            "N | COGNOME E NOME | CODICE FISCALE | TELEFONO | PERIODO DI | ART. 39",
+            "IMPIEGO",
+            "DAL | AL",
+            "1 | Bianchi Luca | BNCLCU85B02C111X | 3479876543 | 15/12/202 | 15/12/202 | SI",
+            "6 | 6",
+            "2 | Verdi Anna | VRDNNA90C41C111 | 3341281388 | 15/12/202 | 15/12/202 | SI",
+            "Y | 6 | 6",
+            "3 | Lunghissimo Giovanni | LNGGNN07H19A703B | 3519900000 | 15/12/202 | 15/12/202 | SI",
+            "alessandro | 6 | 6",
+            "4 | Rossi Mario | RSSMRA80A01C111 | 3331234567 | 15/12/202 | 15/12/202 | SI",
+            "U | 6 | 6",
+            "TIPO | TARGA | SPECIFICHE MEZZO E DOTAZIONI PARTICOLARI | PERIODO IMPIEGO",
+            "DAL | AL",
+            "automezzo | ZA000AA | Autocarro | 15/12/20 | 15/12/20",
+            "26 | 26",
+        ))!!
+        assertEquals(listOf("Bianchi Luca", "Verdi Anna", "Lunghissimo Giovanni alessandro", "Rossi Mario"), s.membri)
+        assertEquals("Rossi Mario", s.capo)
+        assertEquals("3331234567", s.telefono)
+        assertEquals(listOf("automezzo Autocarro ZA000AA"), s.mezzi)
+    }
+
     @Test fun nonUnaScheda() {
         assertNull(SchedaRegione.leggi(listOf("Verbale di riunione", "Presenti: tutti")))
     }

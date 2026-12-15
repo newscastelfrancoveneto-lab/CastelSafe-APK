@@ -127,7 +127,7 @@ internal fun CampoDialog(
 
 /** Finestra con un elenco di scelte (id, etichetta). */
 @Composable
-internal fun ScegliDialog(titolo: String, voci: List<Pair<String, String>>, scelto: String? = null, onScelta: (String) -> Unit, onChiudi: () -> Unit) {
+internal fun ScegliDialog(titolo: String, voci: List<Pair<String, String>>, scelto: String? = null, onScelta: (String) -> Unit, onChiudi: () -> Unit, note: Map<String, String> = emptyMap()) {
     AlertDialog(
         onDismissRequest = onChiudi, title = { Text(titolo) },
         text = {
@@ -135,7 +135,10 @@ internal fun ScegliDialog(titolo: String, voci: List<Pair<String, String>>, scel
                 voci.forEach { (id, label) ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onScelta(id); onChiudi() }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         RadioButton(id == scelto, null)
-                        Text(label)
+                        Column {
+                            Text(label)
+                            note[id]?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
                     }
                 }
             }
@@ -221,7 +224,8 @@ internal fun Em.cambiaStato(s: JsonObject) = mostra { chiudi ->
 
 internal fun Em.cambiaPostazione(s: JsonObject) = mostra { chiudi ->
     ScegliDialog("Postazione", listOf("" to "Senza postazione") + postazioni.map { it.s("id") to it.s("nome") }, s.s("postazione_id"),
-        { v -> esegui { if (coc) Emergenze.squadra(s.s("id"), "postazione_id" to v.ifEmpty { null }) else Emergenze.miaSquadra("postazione_id" to v.ifEmpty { null }) } }, chiudi)
+        { v -> esegui { if (coc) Emergenze.squadra(s.s("id"), "postazione_id" to v.ifEmpty { null }) else Emergenze.miaSquadra("postazione_id" to v.ifEmpty { null }) } }, chiudi,
+        postazioni.associate { it.s("id") to it.s("note") })
 }
 
 /** Presenze (inizio/fine servizio) di una squadra. */
