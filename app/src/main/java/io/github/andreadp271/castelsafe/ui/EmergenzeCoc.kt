@@ -62,8 +62,20 @@ internal fun LazyListScope.richiesteAperte(em: Em) {
 }
 
 // ---------------------------------------------------------------- squadre
+private val scartate = mutableStateListOf<String>() // fuori servizio per cui il COC ha detto «Non ora» (solo finché l'app resta aperta)
+
 internal fun LazyListScope.cocSquadre(em: Em, filtro: String, onFiltro: (String) -> Unit) {
     val sq = em.squadre
+    // una squadra fuori servizio non serve più nell'elenco: si propone di archiviarla
+    items(sq.filter { it.stato() == "fuori" && it.s("id") !in scartate }, key = { "arch-" + it.s("id") }) { s ->
+        Scheda(padding = 14.dp) {
+            TestataScheda(ic("archivio"), MaterialTheme.colorScheme.onSurfaceVariant, "${s.nome()} è fuori servizio", "Archiviarla? Esce da elenco e mappa; si può ripristinare.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ em.mostra { c -> ConfermaDialog("Archivia squadra", "Archiviare ${s.nome()}? Esce dall'elenco e dalla mappa e il codice smette di valere; dati e diario restano e si può ripristinare.", "Archivia", false, { em.esegui { Emergenze.squadraArchivia(s.s("id")) } }, c) } }) { Text("Archivia") }
+                OutlinedButton({ scartate.add(s.s("id")) }) { Text("Non ora") }
+            }
+        }
+    }
     item(key = "riepilogo") { Riepilogo(em, filtro, onFiltro) }
     item(key = "azioni") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -185,7 +197,7 @@ private fun SquadraCard(em: Em, s: JsonObject) {
             Dot(statoColore(s.stato()), 12)
             Column(Modifier.weight(1f)) {
                 Text(s.nome(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Muted(listOfNotNull(Emergenze.statiNomi[s.stato()], p?.s("nome") ?: "senza postazione", s.s("posizione").ifEmpty { null }).joinToString(" · "))
+                Muted(listOfNotNull(Emergenze.statiNomi[s.stato()], p?.s("nome") ?: "senza postazione").joinToString(" · "))
                 s.n("aggiornata")?.let {
                     Text("aggiornata ${fa(it)}" + if (inLinea) " · in linea" else "", style = MaterialTheme.typography.bodySmall,
                         color = if (zitta) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = if (zitta) FontWeight.SemiBold else null)
@@ -198,7 +210,7 @@ private fun SquadraCard(em: Em, s: JsonObject) {
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton({ em.cambiaStato(s) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Stato", maxLines = 1) }
-                FilledTonalButton({ em.cambiaPostazione(s) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Postazione", maxLines = 1) }
+                if (s.stato() != "fuori") FilledTonalButton({ em.cambiaPostazione(s) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Postazione", maxLines = 1) }
                 FilledTonalButton({ messaggio(em, s) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Messaggio", maxLines = 1) }
             }
             Column {
@@ -276,14 +288,39 @@ internal fun LazyListScope.cocPostazioni(em: Em, vaiAllaMappa: () -> Unit) {
                     RigaSquadra(em, s)
                 }
             }
+            RegistroPost(em, p)
         }
     }
     val senza = em.squadre.filter { it.s("postazione_id").isEmpty() }
+    val fuori = senza.count { it.stato() == "fuori" }
     if (senza.isNotEmpty()) item(key = "senza") {
         Scheda(padding = 14.dp) {
-            TestataScheda(ic("pin"), MaterialTheme.colorScheme.onSurfaceVariant, "Senza postazione", "${senza.size} da assegnare")
+            // le fuori servizio non si assegnano: non contano tra quelle «da assegnare»
+            TestataScheda(ic("pin"), MaterialTheme.colorScheme.onSurfaceVariant, "Senza postazione",
+                listOfNotNull(if (senza.size - fuori > 0) "${senza.size - fuori} da assegnare" else null, if (fuori > 0) "$fuori fuori servizio" else null).joinToString(" · "))
             Riquadro { senza.forEachIndexed { i, s -> if (i > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant); RigaSquadra(em, s) } }
         }
+    }
+}
+
+/** Registro della postazione: chi è stato assegnato, chi l'ha raggiunta, chi se n'è andato (dal diario, più recenti in alto). */
+@Composable
+private fun RegistroPost(em: Em, p: JsonObject) {
+    val id = p.s("id")
+    var aperto by rememberSaveable(id) { mutableStateOf(false) }
+    val ev = buildList {
+        em.st.list("diario").forEach { d ->
+            val t = d.n("t") ?: 0L; val nome = d.s("squadra").ifEmpty { "—" }; val post = d.obj("post")
+            if (post?.s("a") == id) add(t to "$nome assegnata" + post.s("da").takeIf { it.isNotEmpty() }?.let { " · da ${em.nomePost(it)}" }.orEmpty())
+            if (post?.s("da") == id) add(t to "$nome " + (post.s("a").takeIf { it.isNotEmpty() }?.let { "partita verso ${em.nomePost(it)}" } ?: "uscita dalla postazione"))
+            if (d.s("arrivo") == id) add(t to "$nome ha raggiunto la postazione")
+        }
+    }.sortedByDescending { it.first }
+    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    TextButton({ aperto = !aperto }) { Text("Registro (${ev.size})" + if (aperto) " ▴" else " ▾") }
+    if (aperto) {
+        if (ev.isEmpty()) Muted("Ancora nessun movimento.")
+        ev.forEach { (t, testo) -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Muted(ora(t)); Text(testo, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall) } }
     }
 }
 
@@ -297,7 +334,7 @@ private fun RigaSquadra(em: Em, s: JsonObject) {
             val n = s.strs("membri").size
             Muted("${Emergenze.statiNomi[s.stato()]} · $n ${if (n == 1) "persona" else "persone"}")
         }
-        IconButton({ em.cambiaPostazione(s) }, Modifier.size(40.dp)) { Icon(ic("pin"), "Sposta ${s.nome()}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (s.stato() != "fuori") IconButton({ em.cambiaPostazione(s) }, Modifier.size(40.dp)) { Icon(ic("pin"), "Sposta ${s.nome()}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (s.s("telefono").isNotEmpty()) ChiamaBtn(s.s("telefono"), "Chiama ${s.nome()}", Modifier.size(40.dp))
     }
 }

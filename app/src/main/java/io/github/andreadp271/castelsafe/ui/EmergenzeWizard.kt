@@ -42,7 +42,7 @@ private val PASSI = listOf(
     PassoWz("membri", "Chi c'è in squadra?", "Scrivi nome e cognome e tocca «Aggiungi». Ripeti per ogni persona."),
     PassoWz("mezzi", "Quali mezzi avete?", "Tocca un suggerimento oppure scrivilo. Se non ce ne sono, tocca «Avanti».", tc = "Quali mezzi ha?"),
     PassoWz("attrezzi", "Quali attrezzi avete?", "Tocca un suggerimento oppure scrivilo. Se non ce ne sono, tocca «Avanti».", tc = "Quali attrezzi ha?"),
-    PassoWz("postazione_id", "Dove siete?", "Scegli la postazione in cui vi trovate adesso.", tc = "In quale postazione va?", hc = "Si può decidere anche più tardi."),
+    PassoWz("postazione_id", "Dove siete?", "Scegli la postazione in cui vi trovate adesso.", tc = "In quale postazione va?", hc = "Parte dalla sede COC: cambiala solo se serve."),
     PassoWz("fine", "Controlla e invia", "Se è tutto giusto, tocca «Invia al COC».", tc = "Controlla e crea", hc = "Se è tutto giusto, tocca «Crea squadra»."),
 )
 
@@ -94,7 +94,7 @@ internal fun WizardSquadra(em: Em, nuova: Boolean, onChiudi: () -> Unit) {
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 private fun WizardCorpo(em: Em, nuova: Boolean, onChiudi: () -> Unit, onAncora: () -> Unit) {
-    val orig = remember { if (nuova) buildJsonObject { } else em.sq }
+    val orig = remember { if (nuova) buildJsonObject { put("postazione_id", kotlinx.serialization.json.JsonPrimitive("coc")) } else em.sq } // una squadra nuova parte dalla sede COC
     val d = remember { WzDati(orig) }
     val passi = remember { PASSI.filter { it.solo == null || it.solo == nuova } }
     var i by remember { mutableIntStateOf(0) }
@@ -247,8 +247,8 @@ private fun WizardCorpo(em: Em, nuova: Boolean, onChiudi: () -> Unit, onAncora: 
                     }
                     "postazione_id" -> {
                         em.postazioni.forEach { po -> Opzione(d.postazione == po.s("id"), { d.postazione = po.s("id"); vai(i + 1) }, { IconaPost(po, 32.dp) }, po.nome(), po.s("note").ifBlank { null }) }
-                        Opzione(d.postazione.isEmpty(), { d.postazione = ""; vai(i + 1) }, { IconaTonda(ic("pin"), MaterialTheme.colorScheme.outline, 32.dp) },
-                            if (nuova) "Decido più tardi" else "Non siamo in una postazione", null)
+                        if (!nuova) Opzione(d.postazione.isEmpty(), { d.postazione = ""; vai(i + 1) }, { IconaTonda(ic("pin"), MaterialTheme.colorScheme.outline, 32.dp) },
+                            "Non siamo in una postazione", null)
                     }
                     else -> Riepilogo(d, em, nuova, passi) { n -> ritorno = true; i = n }
                 }

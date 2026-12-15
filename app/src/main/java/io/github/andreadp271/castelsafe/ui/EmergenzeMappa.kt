@@ -2,6 +2,8 @@ package io.github.andreadp271.castelsafe.ui
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.Path
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -31,6 +33,9 @@ import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polyline
+import kotlinx.serialization.json.JsonObject
+import kotlin.math.*
 
 private val SATELLITE = object : OnlineTileSourceBase("EsriSat", 0, 19, 256, "", arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/")) {
     override fun getTileURLString(t: Long) = baseUrl + MapTileIndex.getZoom(t) + "/" + MapTileIndex.getY(t) + "/" + MapTileIndex.getX(t)
@@ -112,6 +117,50 @@ private fun pinSquadra(ctx: android.content.Context, nome: String, stato: Int, v
     return BitmapDrawable(ctx.resources, bmp).apply { if (vecchia) alpha = 140 }
 }
 
+private const val BLU = 0xFF2563EB.toInt()
+
+/** Tratta di squadre in trasferimento: tutte con lo stesso punto di partenza [a], stessa destinazione [b] e stesso verso. */
+private class Rotta(val a: GeoPoint, val b: GeoPoint, val bNome: String, val sq: List<JsonObject>)
+
+private fun rotte(em: Em): List<Rotta> {
+    val chiave = { g: GeoPoint -> "%.5f,%.5f".format(g.latitude, g.longitude) }
+    val gruppi = linkedMapOf<String, Triple<GeoPoint, GeoPoint, MutableList<JsonObject>>>()
+    val dest = em.squadre.filter { it.stato() == "trasferimento" }
+    for (s in dest) {
+        val pb = em.postazione(s.s("postazione_id")) ?: continue
+        val b = GeoPoint(pb.d("lat") ?: continue, pb.d("lon") ?: continue)
+        val g = s.obj("gps")?.takeIf { adesso() - (it.n("t") ?: 0) < 10 * 60 }
+        val a = (em.postazione(s.s("partenza_id")) ?: g ?: em.postazione("coc"))?.let { p -> p.d("lat")?.let { la -> p.d("lon")?.let { lo -> GeoPoint(la, lo) } } } ?: continue
+        if (chiave(a) == chiave(b)) continue
+        gruppi.getOrPut(chiave(a) + ">" + chiave(b)) { Triple(a, b, mutableListOf()) }.third += s
+    }
+    return gruppi.values.map { (a, b, sq) -> Rotta(a, b, em.nomePost(sq[0].s("postazione_id")), sq) }
+}
+
+/** Pallino blu con la freccia bianca che punta alla destinazione ([gradi] sullo schermo, 0 = verso destra) e, se le squadre sono più d'una, il numero. */
+private fun pinRotta(ctx: android.content.Context, gradi: Float, n: Int): BitmapDrawable {
+    val dn = ctx.resources.displayMetrics.density
+    val d = (26 * dn).toInt(); val pad = (8 * dn).toInt()
+    val bmp = Bitmap.createBitmap(d + 2 * pad, d + 2 * pad, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp); val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    val cx = bmp.width / 2f; val cy = bmp.height / 2f
+    p.color = 0x59000000; c.drawCircle(cx, cy + dn, d / 2f, p)
+    p.color = android.graphics.Color.WHITE; c.drawCircle(cx, cy, d / 2f, p)
+    p.color = BLU; c.drawCircle(cx, cy, d / 2f - 2 * dn, p)
+    c.save(); c.rotate(gradi, cx, cy)
+    p.color = android.graphics.Color.WHITE; p.style = Paint.Style.STROKE; p.strokeWidth = 2.6f * dn; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
+    val l = 6 * dn
+    val punta = Path().apply { moveTo(cx - l, cy); lineTo(cx + l, cy); moveTo(cx + l - 4.5f * dn, cy - 4.5f * dn); lineTo(cx + l, cy); lineTo(cx + l - 4.5f * dn, cy + 4.5f * dn) }
+    c.drawPath(punta, p); c.restore()
+    if (n > 1) {
+        p.style = Paint.Style.FILL; p.color = 0xFF1E3A8A.toInt(); val r = 8.5f * dn
+        c.drawCircle(cx + d / 2f - 2 * dn, cy - d / 2f + 2 * dn, r, p)
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.5f * dn; typeface = Typeface.DEFAULT_BOLD; color = android.graphics.Color.WHITE; textAlign = Paint.Align.CENTER }
+        c.drawText(n.toString(), cx + d / 2f - 2 * dn, cy - d / 2f + 2 * dn - (tp.descent() + tp.ascent()) / 2f, tp)
+    }
+    return BitmapDrawable(ctx.resources, bmp)
+}
+
 /** Mappa delle postazioni e (per il COC) delle squadre con il GPS acceso. Tenendo premuto si aggiunge una postazione. */
 @Composable
 internal fun MappaEm(em: Em, onNuova: (Double, Double) -> Unit) {
@@ -141,6 +190,35 @@ internal fun MappaEm(em: Em, onNuova: (Double, Double) -> Unit) {
                         position = g; title = p.s("nome")
                         snippet = listOf(if (dentro.isEmpty()) "nessuna squadra" else "${dentro.size} ${if (dentro.size == 1) "squadra" else "squadre"} · $persone ${if (persone == 1) "persona" else "persone"}", p.s("note")).filter { it.isNotEmpty() }.joinToString(" · ")
                         icon = img; setAnchor(ax, ay)
+                    })
+                }
+            }
+            // squadre in trasferimento: linea blu tratteggiata dalla partenza alla postazione, con una freccia a metà
+            // (stesso verso: un solo tratteggio che elenca le squadre; versi opposti: due tratteggi affiancati)
+            val dn = ctx.resources.displayMetrics.density
+            val tutte = rotte(em)
+            val coppie = tutte.groupBy { r -> listOf(r.a, r.b).map { "%.5f,%.5f".format(it.latitude, it.longitude) }.sorted().joinToString("|") }
+            coppie.values.forEach { gr ->
+                gr.forEachIndexed { i, r ->
+                    val cosLat = cos(Math.toRadians(r.a.latitude))
+                    val (c1, c2) = listOf(r.a, r.b).sortedWith(compareBy({ it.latitude }, { it.longitude }))
+                    val dx = (c2.longitude - c1.longitude) * cosLat; val dy = c2.latitude - c1.latitude
+                    val len = hypot(dx, dy).takeIf { it > 0 } ?: 1.0
+                    val off = (i - (gr.size - 1) / 2.0) * 0.07 * len            // normale fissa per la tratta: i versi opposti finiscono da parti opposte
+                    val sp = { g: GeoPoint -> GeoPoint(g.latitude + dx / len * off, g.longitude + (-dy / len * off) / cosLat) }
+                    val a = sp(r.a); val b = sp(r.b)
+                    m.overlays.add(Polyline(m).apply {
+                        setPoints(listOf(a, b)); infoWindow = null
+                        outlinePaint.apply { color = BLU; strokeWidth = 3 * dn; pathEffect = DashPathEffect(floatArrayOf(8 * dn, 8 * dn), 0f); alpha = 220 }
+                    })
+                    val merc = { g: GeoPoint -> Pair(Math.toRadians(g.longitude), ln(tan(Math.PI / 4 + Math.toRadians(g.latitude) / 2))) }
+                    val (xa, ya) = merc(r.a); val (xb, yb) = merc(r.b)
+                    val gradi = Math.toDegrees(atan2(-(yb - ya), xb - xa)).toFloat()   // sullo schermo l'asse y va verso il basso
+                    m.overlays.add(Marker(m).apply {
+                        position = GeoPoint((a.latitude + b.latitude) / 2, (a.longitude + b.longitude) / 2)
+                        title = if (r.sq.size == 1) r.sq[0].nome() else "${r.sq.size} squadre in trasferimento"
+                        snippet = "verso ${r.bNome}" + if (r.sq.size > 1) ": " + r.sq.joinToString(", ") { it.nome() } else ""
+                        icon = pinRotta(ctx, gradi, r.sq.size); setAnchor(0.5f, 0.5f)
                     })
                 }
             }

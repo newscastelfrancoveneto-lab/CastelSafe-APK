@@ -194,7 +194,7 @@ internal val NOMI_ICONE = mapOf("casa" to "Sede", "comando" to "Comando", "tenda
 
 /** Nome del campo di una squadra, per le finestre di modifica. */
 internal val CAMPI_SQ = mapOf("nome" to "Nome squadra", "codice_id" to "Codice identificativo", "tipologia" to "Tipologia associazione", "provenienza" to "Provenienza (comune)", "capo" to "Caposquadra", "telefono" to "Telefono del caposquadra",
-    "posizione" to "Posizione attuale", "membri" to "Persone", "mezzi" to "Mezzi", "attrezzi" to "Attrezzi")
+    "membri" to "Persone", "mezzi" to "Mezzi", "attrezzi" to "Attrezzi")
 internal val LISTE_SQ = setOf("membri", "mezzi", "attrezzi")
 
 /** Valore di un campo della squadra come si mostra nelle righe. */
@@ -223,7 +223,12 @@ internal fun Em.cambiaStato(s: JsonObject) = mostra { chiudi ->
         { v -> esegui { if (coc) Emergenze.squadra(s.s("id"), "stato" to v) else Emergenze.miaSquadra("stato" to v) } }, chiudi)
 }
 
-internal fun Em.cambiaPostazione(s: JsonObject) = mostra { chiudi ->
+internal fun Em.cambiaPostazione(s: JsonObject) {
+    if (s.stato() == "fuori") return avviso("La squadra è fuori servizio: non può essere assegnata a una postazione.")
+    cambiaPostazioneDialog(s)
+}
+
+private fun Em.cambiaPostazioneDialog(s: JsonObject) = mostra { chiudi ->
     ScegliDialog("Postazione", listOf("" to "Senza postazione") + postazioni.map { it.s("id") to it.s("nome") }, s.s("postazione_id"),
         { v ->
             if (coc) esegui { Emergenze.squadra(s.s("id"), "postazione_id" to v.ifEmpty { null }) }

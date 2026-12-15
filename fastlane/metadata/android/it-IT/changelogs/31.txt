@@ -1,0 +1,1 @@
+Gestione emergenze: nuove regole. Presenze e stato collegati (fuori servizio = fine servizio per tutti e senza postazione), squadra nuova alla sede COC, in trasferimento con «Postazione raggiunta» e linea con freccia in mappa, registro di ogni postazione, proposta di archiviare le squadre fuori servizio.

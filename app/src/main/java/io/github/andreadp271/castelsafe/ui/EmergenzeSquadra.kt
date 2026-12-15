@@ -69,10 +69,10 @@ internal fun LazyListScope.squadraItems(em: Em) {
         val ctx = LocalContext.current
         if (mia == null) Scheda(padding = 14.dp) {
             TestataScheda(ic("pin"), MaterialTheme.colorScheme.onSurfaceVariant, "Nessuna postazione assegnata", "Attendi indicazioni o chiama la sala operativa.")
-            FilledTonalButton({ em.cambiaPostazione(s) }, Modifier.fillMaxWidth()) { Text("Scegli la postazione") }
+            if (s.stato() != "fuori") FilledTonalButton({ em.cambiaPostazione(s) }, Modifier.fillMaxWidth()) { Text("Scegli la postazione") }
         } else Scheda(colore(mia.s("colore")), padding = 14.dp) {
             TestataPost(mia, mia.s("nome"), if (mia.s("id") == "coc") "Sede COC" else null) {
-                IconButton({ em.cambiaPostazione(s) }) { Icon(ic("pin"), "Cambia postazione", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (s.stato() != "fuori") IconButton({ em.cambiaPostazione(s) }) { Icon(ic("pin"), "Cambia postazione", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (mia.s("note").isNotEmpty()) Riquadro { Text(mia.s("note"), style = MaterialTheme.typography.bodyMedium) }
             val altre = (em.squadre + em.st.list("altre")).filter { it.s("postazione_id") == mia.s("id") && it.s("id") != sid }
@@ -80,20 +80,19 @@ internal fun LazyListScope.squadraItems(em: Em) {
             val lat = mia.d("lat"); val lon = mia.d("lon")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (lat != null && lon != null) Button({ navigateTo(ctx, lat, lon, mia.s("nome")) }, Modifier.weight(1f)) { Icon(ic("naviga"), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Naviga") }
-                if (s.s("posizione") != "In postazione") OutlinedButton({ em.esegui { Emergenze.miaSquadra("posizione" to "In postazione") } }, Modifier.weight(1f)) { Text("Siamo arrivati", maxLines = 1) }
+                // in viaggio e senza GPS: la squadra dice di essere arrivata (con il GPS acceso lo stato cambia da solo all'arrivo)
+                if (s.stato() == "trasferimento" && !GpsStato.attivo) OutlinedButton({ em.esegui { Emergenze.miaSquadra("stato" to "impegnata") } }, Modifier.weight(1f)) { Text("Postazione raggiunta", maxLines = 1) }
             }
+            if (s.stato() == "trasferimento" && GpsStato.attivo) Muted("Con il GPS acceso, all'arrivo lo stato passa da solo a In intervento.")
         }
     }
 
-    item(key = "t-dove") { SectionTitle("Dove siete adesso") }
+    item(key = "t-dove") { SectionTitle("Posizione GPS") }
     item(key = "dove") {
         Panel(padding = 14.dp) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f)) { Muted("Posizione attuale (la vede il COC)"); Text(s.s("posizione").ifEmpty { "non indicata" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
-                TextButton({ em.modificaCampo(s, "posizione") }) { Text(if (s.s("posizione").isEmpty()) "Indica" else "Cambia") }
+                Column(Modifier.weight(1f)) { GpsRiga(em, s) }
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            GpsRiga(em, s)
         }
     }
 
@@ -134,7 +133,7 @@ internal fun LazyListScope.squadraItems(em: Em) {
     item(key = "squadra") {
         Panel(padding = 14.dp) {
             FilledTonalButton({ em.wizard(false) }, Modifier.fillMaxWidth()) { Icon(ic("modifica"), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Rivedi tutto passo passo") }
-            CAMPI_SQ.keys.filter { it != "posizione" }.forEach { k -> RigaCampo(CAMPI_SQ[k]!!, s.campo(k)) { em.modificaCampo(s, k) } }
+            CAMPI_SQ.keys.forEach { k -> RigaCampo(CAMPI_SQ[k]!!, s.campo(k)) { em.modificaCampo(s, k) } }
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             PresenzeBox(em, s)
         }
@@ -193,11 +192,15 @@ private fun Contatto(icona: androidx.compose.ui.graphics.painter.Painter, c: Col
     }
 }
 
+/** Se la squadra sta condividendo il GPS: serve alla scheda della postazione (pulsante «Postazione raggiunta»). */
+internal object GpsStato { var attivo by mutableStateOf(false) }
+
 /** Condivisione della posizione GPS col COC: attiva solo mentre la schermata è aperta, con lo schermo acceso. */
 @Composable
 private fun GpsRiga(em: Em, s: JsonObject) {
     val ctx = LocalContext.current
     var attivo by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(attivo) { GpsStato.attivo = attivo }
     val chiedi = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r.values.any { it }) attivo = true else em.avviso("Il telefono non dà il permesso di leggere la posizione.")
     }
