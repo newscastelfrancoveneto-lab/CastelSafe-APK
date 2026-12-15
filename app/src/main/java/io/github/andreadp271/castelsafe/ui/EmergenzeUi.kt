@@ -193,7 +193,7 @@ internal val NOMI_ICONE = mapOf("casa" to "Sede", "comando" to "Comando", "tenda
     "energia" to "Energia", "cantiere" to "Transenna", "pericolo" to "Pericolo", "parcheggio" to "Parcheggio")
 
 /** Nome del campo di una squadra, per le finestre di modifica. */
-internal val CAMPI_SQ = mapOf("nome" to "Nome squadra", "provenienza" to "Provenienza / ente", "capo" to "Caposquadra", "telefono" to "Telefono del caposquadra",
+internal val CAMPI_SQ = mapOf("nome" to "Nome squadra", "codice_id" to "Codice identificativo", "tipologia" to "Tipologia associazione", "provenienza" to "Provenienza (comune)", "capo" to "Caposquadra", "telefono" to "Telefono del caposquadra",
     "posizione" to "Posizione attuale", "membri" to "Persone", "mezzi" to "Mezzi", "attrezzi" to "Attrezzi")
 internal val LISTE_SQ = setOf("membri", "mezzi", "attrezzi")
 

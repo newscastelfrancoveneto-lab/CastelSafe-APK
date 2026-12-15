@@ -36,7 +36,7 @@ import kotlinx.serialization.json.buildJsonObject
 private class PassoWz(val k: String, val t: String, val h: String, val tc: String? = null, val hc: String? = null, val solo: Boolean? = null)
 
 private val PASSI = listOf(
-    PassoWz("nome", "Come si chiama la squadra?", "Il nome e da dove arriva: ad esempio «Squadra Alfa» da «PC Treviso».", solo = true),
+    PassoWz("nome", "Che squadra è?", "Codice identificativo, tipologia di associazione (si può lasciare vuota) e comune di provenienza.", solo = true),
     PassoWz("stato", "Come è la squadra adesso?", "Tocca la risposta giusta."),
     PassoWz("capo", "Chi è il caposquadra?", "Il COC userà questo numero per chiamarvi.", hc = "Il numero servirà per chiamare la squadra."),
     PassoWz("membri", "Chi c'è in squadra?", "Scrivi nome e cognome e tocca «Aggiungi». Ripeti per ogni persona."),
@@ -46,13 +46,21 @@ private val PASSI = listOf(
     PassoWz("fine", "Controlla e invia", "Se è tutto giusto, tocca «Invia al COC».", tc = "Controlla e crea", hc = "Se è tutto giusto, tocca «Crea squadra»."),
 )
 
+/** Dall'elenco delle organizzazioni di volontariato di PC (wiki OpenStreetMap IT:Protezione_Civile); vuoto = non indicata. */
+private val TIPOLOGIE = listOf("ANC", "ANA", "Comunale", "Associazione Nazionale Bersaglieri", "ANPS", "Altra associazione d'arma", "Croce Rossa Italiana",
+    "Pubblica assistenza (ANPAS, Misericordie)", "Soccorso alpino (CNSAS)", "Radioamatori", "Cinofili", "Scout", "Altra organizzazione di volontariato")
+
 private val STATI_AIUTO = mapOf("disponibile" to "Pronti per un intervento", "impegnata" to "Sta lavorando adesso",
     "trasferimento" to "Sta andando verso un posto", "fuori" to "Non può intervenire")
 
 /** Dati compilati nella procedura, partendo dalla squadra com'è (o vuota, per una nuova). */
 private class WzDati(s: JsonObject) {
     var nome by mutableStateOf(s.s("nome"))
+    var codice by mutableStateOf(s.s("codice_id"))
+    var tipologia by mutableStateOf(s.s("tipologia"))
     var provenienza by mutableStateOf(s.s("provenienza"))
+    /** Nome mostrato: quello dato (scheda PDF) oppure tipologia, comune e codice messi in fila. */
+    val nomeFinale get() = nome.trim().ifEmpty { listOf(tipologia, provenienza, codice).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ") }
     var stato by mutableStateOf(s.stato())
     var capo by mutableStateOf(s.s("capo"))
     var telefono by mutableStateOf(s.s("telefono"))
@@ -108,7 +116,7 @@ private fun WizardCorpo(em: Em, nuova: Boolean, onChiudi: () -> Unit, onAncora: 
             runCatching { withContext(Dispatchers.IO) { SchedaRegione.leggi(righePdf(ctx, uri)) } }
                 .onSuccess { sc ->
                     if (sc == null) { pdfMsg = "Il file non sembra un modulo di accreditamento squadra."; return@onSuccess }
-                    d.nome = sc.nome; d.provenienza = sc.provenienza; d.capo = sc.capo; d.telefono = sc.telefono
+                    d.nome = sc.nome; d.codice = sc.id; d.capo = sc.capo; d.telefono = sc.telefono
                     listOf(d.membri to sc.membri, d.mezzi to sc.mezzi, d.attrezzi to sc.attrezzi).forEach { (l, v) -> l.clear(); l.addAll(v) }
                     pdfMsg = null; errore = null; ritorno = false
                     i = passi.lastIndex // diretti al riepilogo: ogni voce ha «Cambia»
@@ -117,7 +125,7 @@ private fun WizardCorpo(em: Em, nuova: Boolean, onChiudi: () -> Unit, onAncora: 
         }
     }
 
-    fun esci() { if (fatta != null || (d.cambi(orig).isEmpty() && d.nome.isBlank())) onChiudi() else uscita = true }
+    fun esci() { if (fatta != null || (d.cambi(orig).isEmpty() && d.nomeFinale.isBlank())) onChiudi() else uscita = true }
     fun tieniScritto() { // un nome scritto ma non aggiunto non va perso
         val t = scritto.trim()
         if (p.k in LISTE_SQ && t.isNotEmpty() && t !in d.lista(p.k)) d.lista(p.k).add(t)
@@ -127,7 +135,7 @@ private fun WizardCorpo(em: Em, nuova: Boolean, onChiudi: () -> Unit, onAncora: 
         tieniScritto()
         val c = d.capo.trim() // il caposquadra entra subito tra le persone
         if (p.k == "capo" && c.isNotEmpty() && c !in d.membri) d.membri.add(0, c)
-        if (p.k == "nome" && d.nome.isBlank()) { errore = "Scrivi il nome della squadra per continuare."; return }
+        if (p.k == "nome" && d.nomeFinale.isBlank()) { errore = "Scrivi almeno il codice o il comune per continuare."; return }
         errore = null
         i = if (ritorno) passi.lastIndex else n
         ritorno = false
@@ -143,7 +151,7 @@ private fun WizardCorpo(em: Em, nuova: Boolean, onChiudi: () -> Unit, onAncora: 
         scope.launch {
             runCatching {
                 Emergenze.squadraNuova(
-                    "nome" to d.nome.trim(), "provenienza" to d.provenienza.trim(), "stato" to d.stato, "capo" to d.capo.trim(), "telefono" to d.telefono.trim(),
+                    "nome" to d.nome.trim(), "codice_id" to d.codice.trim(), "tipologia" to d.tipologia, "provenienza" to d.provenienza.trim(), "stato" to d.stato, "capo" to d.capo.trim(), "telefono" to d.telefono.trim(),
                     "membri" to d.membri.toList(), "mezzi" to d.mezzi.toList(), "attrezzi" to d.attrezzi.toList(), "postazione_id" to d.postazione.ifEmpty { null },
                 )
             }.onSuccess { fatta = it; em.esegui { } }.onFailure { errore = it.message ?: "Creazione non riuscita" }
@@ -189,10 +197,19 @@ private fun WizardCorpo(em: Em, nuova: Boolean, onChiudi: () -> Unit, onAncora: 
                             Icon(ic("doc"), null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Compila da scheda PDF della Regione")
                         }
                         Muted(pdfMsg ?: "Carica il «Modulo accreditamento squadra»: nome, persone e mezzi si compilano da soli e li controlli prima di creare.")
-                        OutlinedTextField(d.nome, { d.nome = it; errore = null }, Modifier.fillMaxWidth(), label = { Text("Nome della squadra") }, singleLine = true,
-                            isError = errore != null, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next))
-                        OutlinedTextField(d.provenienza, { d.provenienza = it }, Modifier.fillMaxWidth(), label = { Text("Da dove arriva (ente o gruppo)") },
-                            placeholder = { Text("es. PC Treviso") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
+                        OutlinedTextField(d.codice, { d.codice = it; errore = null }, Modifier.fillMaxWidth(), label = { Text("Codice identificativo") },
+                            placeholder = { Text("es. 123") }, singleLine = true, isError = errore != null, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
+                        var aperto by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton({ aperto = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                Text("Tipologia: " + d.tipologia.ifEmpty { "non indicata" }, Modifier.weight(1f))
+                            }
+                            DropdownMenu(aperto, { aperto = false }) {
+                                (listOf("") + TIPOLOGIE).forEach { t -> DropdownMenuItem({ Text(t.ifEmpty { "— non indicata —" }) }, { d.tipologia = t; errore = null; aperto = false }) }
+                            }
+                        }
+                        OutlinedTextField(d.provenienza, { d.provenienza = it; errore = null }, Modifier.fillMaxWidth(), label = { Text("Provenienza (comune)") },
+                            placeholder = { Text("es. Castelfranco Veneto") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
                     }
                     "stato" -> STATI_ORDINE.forEach { v ->
                         Opzione(d.stato == v, { d.stato = v; vai(i + 1) }, { Dot(statoColore(v), 16) }, Emergenze.statiNomi[v] ?: v, STATI_AIUTO[v])
@@ -310,7 +327,7 @@ private fun Riepilogo(d: WzDati, em: Em, nuova: Boolean, passi: List<PassoWz>, o
         }
     }
     Panel(padding = 12.dp) {
-        if (nuova) riga("nome", "Squadra", listOf(d.nome.trim(), d.provenienza.trim()).filter { it.isNotEmpty() }.joinToString(" · "))
+        if (nuova) riga("nome", "Squadra", d.nomeFinale)
         riga("stato", "Stato", Emergenze.statiNomi[d.stato] ?: d.stato)
         riga("capo", "Caposquadra", listOf(d.capo.trim(), d.telefono.trim()).filter { it.isNotEmpty() }.joinToString(" · "))
         riga("membri", "Persone", if (d.membri.isEmpty()) "" else "${d.membri.size} · " + d.membri.joinToString(", "))

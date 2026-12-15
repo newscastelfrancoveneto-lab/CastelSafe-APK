@@ -1,0 +1,1 @@
+Gestione emergenze: la nuova squadra si identifica con codice, tipologia di associazione (ANC, comunale, ANA…, anche vuota) e comune di provenienza; il nome si compone da solo.
