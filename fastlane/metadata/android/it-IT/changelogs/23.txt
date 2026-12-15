@@ -1,0 +1,1 @@
+Gestione emergenze nativa: lato squadra (stato, postazione, GPS, richieste, presenze, messaggi) e lato COC (squadre, postazioni, dati COC, messaggi, diario, mappa con vista satellitare).

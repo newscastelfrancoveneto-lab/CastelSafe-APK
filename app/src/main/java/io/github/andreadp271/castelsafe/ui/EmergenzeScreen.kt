@@ -1,47 +1,24 @@
 package io.github.andreadp271.castelsafe.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.andreadp271.castelsafe.data.AppSettings
 import io.github.andreadp271.castelsafe.data.Emergenze
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-
-private fun JsonObject.s(k: String) = this[k]?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.jsonPrimitive?.contentOrNull.orEmpty()
-private fun JsonObject.list(k: String): List<JsonObject> = (this[k] as? JsonArray)?.map { it.jsonObject }.orEmpty()
 
 /** Gestione emergenze nativa: accesso (COC o squadra) e quadro della situazione. */
 @Composable
@@ -93,69 +70,58 @@ private fun EmergenzeLogin(onEntrato: () -> Unit) {
 private fun EmergenzeStato(onEsci: () -> Unit) {
     val scope = rememberCoroutineScope()
     var st by remember { mutableStateOf<JsonObject?>(null) }
-    var errore by remember { mutableStateOf<String?>(null) }
     var carico by remember { mutableStateOf(false) }
-    fun ricarica() {
+    var dialogo by remember { mutableStateOf<(@Composable (() -> Unit) -> Unit)?>(null) }
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var filtro by rememberSaveable { mutableStateOf("") }
+    var diarioSq by rememberSaveable { mutableStateOf("") }
+    val snack = remember { SnackbarHostState() }
+
+    suspend fun carica() {
+        runCatching { Emergenze.stato() }
+            .onSuccess { st = it }
+            .onFailure { if (it is Emergenze.NonAutorizzato) onEsci() else snack.showSnackbar("Impossibile aggiornare: ${it.message}") }
+    }
+    val lc = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(lc) {
+        lc.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { carica(); delay(5000) } }
+    }
+    val esegui: (suspend () -> Unit) -> Unit = { blocco ->
         scope.launch {
-            carico = true
-            runCatching { Emergenze.stato() }
-                .onSuccess { st = it; errore = null }
-                .onFailure { if (it is Emergenze.NonAutorizzato) onEsci() else errore = it.message }
-            carico = false
+            runCatching { blocco() }.onFailure { if (it is Emergenze.NonAutorizzato) onEsci() else snack.showSnackbar(it.message ?: "Operazione non riuscita") }
+            carica()
         }
     }
-    LaunchedEffect(Unit) { ricarica() }
     val d = st
-    PullToRefreshBox(carico, ::ricarica, Modifier.fillMaxSize()) {
-        LazyColumn(contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            errore?.let { e -> item { Panel { Text("Impossibile aggiornare: $e", color = MaterialTheme.colorScheme.error) } } }
-            if (d != null) {
-                val coc = d.s("ruolo") == "coc"
-                val postazioni = d.list("postazioni").associate { it.s("id") to it.s("nome") }
-                item { Muted(if (coc) "Accesso come COC" else "Accesso come squadra") }
-
-                val aperte = d.list("richieste").filter { it["gestita"].let { g -> g == null || g is kotlinx.serialization.json.JsonNull } }
-                if (aperte.isNotEmpty()) {
-                    item { SectionTitle(if (coc) "Richieste aperte" else "Le mie richieste in attesa") }
-                    item {
-                        Panel {
-                            aperte.forEach { r ->
-                                Text(Emergenze.richiesteNomi[r.s("tipo")] ?: r.s("tipo"), fontWeight = FontWeight.SemiBold)
-                                Muted(listOf(r.s("squadra"), r.s("testo")).filter { it.isNotEmpty() }.joinToString(" · "))
+    Box(Modifier.fillMaxSize()) {
+        if (d == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else {
+            val em = Em(d, esegui, { dialogo = it }, { m -> scope.launch { snack.showSnackbar(m) } })
+            val voci = if (em.coc) listOf("Squadre", "Postazioni", "COC", "Diario", "Mappa") else listOf("La squadra", "Mappa")
+            val t = tab.coerceIn(0, voci.lastIndex)
+            Column(Modifier.fillMaxSize()) {
+                ScrollableTabRow(t, edgePadding = 8.dp) { voci.forEachIndexed { i, v -> Tab(t == i, { tab = i }, text = { Text(v) }) } }
+                if (voci[t] == "Mappa") {
+                    MappaEm(em) { lat, lon -> modificaPostazione(em, null, lat, lon) }
+                } else {
+                    PullToRefreshBox(carico, { scope.launch { carico = true; carica(); carico = false } }, Modifier.fillMaxSize()) {
+                        LazyColumn(contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (em.coc) richiesteAperte(em)
+                            when (voci[t]) {
+                                "Squadre" -> cocSquadre(em, filtro) { filtro = it }
+                                "Postazioni" -> cocPostazioni(em) { tab = voci.lastIndex; em.avviso("Tieni premuto sulla mappa dove vuoi la postazione.") }
+                                "COC" -> cocDati(em)
+                                "Diario" -> cocDiario(em, diarioSq) { diarioSq = it }
+                                else -> squadraItems(em)
                             }
+                            item { TextButton({ scope.launch { Emergenze.logout(); onEsci() } }, Modifier.fillMaxWidth()) { Text("Esci") } }
                         }
                     }
-                }
-
-                item { SectionTitle(if (coc) "Squadre" else "La mia squadra") }
-                items(d.list("squadre")) { sq ->
-                    Panel {
-                        Text(sq.s("nome"), fontWeight = FontWeight.SemiBold)
-                        Muted(listOf(Emergenze.statiNomi[sq.s("stato")] ?: sq.s("stato"), postazioni[sq.s("postazione_id")] ?: "senza postazione", sq.s("provenienza"))
-                            .filter { it.isNotEmpty() }.joinToString(" · "))
-                    }
-                }
-                if (!coc && d.list("altre").isNotEmpty()) {
-                    item { SectionTitle("Altre squadre") }
-                    items(d.list("altre")) { sq ->
-                        Panel {
-                            Text(sq.s("nome"), fontWeight = FontWeight.SemiBold)
-                            Muted(listOf(Emergenze.statiNomi[sq.s("stato")] ?: sq.s("stato"), postazioni[sq.s("postazione_id")] ?: "senza postazione").joinToString(" · "))
-                        }
-                    }
-                }
-
-                val msgs = d.list("messaggi").takeLast(10).reversed()
-                if (msgs.isNotEmpty()) {
-                    item { SectionTitle("Messaggi") }
-                    item { Panel { msgs.forEach { m -> Text(m.s("testo")); Spacer4() } } }
                 }
             }
-            item { TextButton({ scope.launch { Emergenze.logout(); onEsci() } }, Modifier.fillMaxWidth()) { Text("Esci") } }
-            item { Muted("Per ora la schermata è di sola lettura: modifiche, richieste, presenze e diario arrivano nei prossimi passi. La pagina web resta disponibile.") }
+            dialogo?.invoke { dialogo = null }
         }
+        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
     }
 }
-
-@Composable
-private fun Spacer4() = androidx.compose.foundation.layout.Spacer(Modifier.padding(2.dp))

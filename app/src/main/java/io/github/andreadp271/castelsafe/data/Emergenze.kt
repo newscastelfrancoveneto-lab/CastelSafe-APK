@@ -2,7 +2,10 @@ package io.github.andreadp271.castelsafe.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -47,14 +50,50 @@ object Emergenze {
         AppSettings.emergenzeToken = ""
     }
 
+    /** Costruisce il corpo JSON: stringhe, numeri, booleani, elenchi di testi (o JsonObject già pronti) e null. */
+    fun corpo(vararg campi: Pair<String, Any?>): JsonObject = buildJsonObject {
+        campi.forEach { (k, v) ->
+            when (v) {
+                null -> put(k, JsonNull)
+                is String -> put(k, v)
+                is Number -> put(k, v)
+                is Boolean -> put(k, v)
+                is List<*> -> put(k, JsonArray(v.map { if (it is JsonObject) it else JsonPrimitive(it.toString()) }))
+                else -> error("tipo non gestito: $k")
+            }
+        }
+    }
+
     /** Messaggio ricevuto (solo squadra). */
     suspend fun letto(messaggioId: String) { call("POST", "messaggi/$messaggioId/letto") }
 
     /** Richiesta al COC (solo squadra): rinforzi, materiale, sanitario, rientro, altro. */
-    suspend fun richiesta(tipo: String, testo: String) {
-        call("POST", "richieste", buildJsonObject { put("tipo", tipo); put("testo", testo) })
+    suspend fun richiesta(tipo: String, testo: String) { call("POST", "richieste", corpo("tipo" to tipo, "testo" to testo)) }
+
+    /** Aggiornamento parziale della propria squadra (solo squadra). */
+    suspend fun miaSquadra(vararg campi: Pair<String, Any?>) { call("PUT", "mia-squadra", corpo(*campi)) }
+
+    suspend fun posizione(lat: Double, lon: Double, acc: Int) { call("POST", "posizione", corpo("lat" to lat, "lon" to lon, "acc" to acc)) }
+    suspend fun posizioneOff() { call("DELETE", "posizione") }
+
+    /** Inizio/fine servizio: [nome] "*" = tutta la squadra; [sid] serve solo al COC. */
+    suspend fun presenza(sid: String, nome: String, entra: Boolean) {
+        call("POST", "presenze", corpo("sid" to sid, "nome" to nome, "azione" to if (entra) "entra" else "esce"))
     }
 
+    // --- solo COC ---
+    suspend fun squadra(id: String?, vararg campi: Pair<String, Any?>) { call(if (id == null) "POST" else "PUT", if (id == null) "squadre" else "squadre/$id", corpo(*campi)) }
+    suspend fun squadraNuova(vararg campi: Pair<String, Any?>): JsonObject = call("POST", "squadre", corpo(*campi))
+    suspend fun squadraElimina(id: String) { call("DELETE", "squadre/$id") }
+    suspend fun nuovoCodice(id: String) { call("POST", "squadre/$id/nuovo-codice") }
+    suspend fun postazione(id: String?, vararg campi: Pair<String, Any?>) { call(if (id == null) "POST" else "PUT", if (id == null) "postazioni" else "postazioni/$id", corpo(*campi)) }
+    suspend fun postazioneElimina(id: String) { call("DELETE", "postazioni/$id") }
+    suspend fun messaggio(a: String?, testo: String) { call("POST", "messaggi", corpo("a" to a, "testo" to testo)) }
+    suspend fun gestita(richiestaId: String) { call("PUT", "richieste/$richiestaId", corpo()) }
+    suspend fun coc(vararg campi: Pair<String, Any?>) { call("PUT", "coc", corpo(*campi)) }
+    suspend fun concludiEvento() { call("POST", "evento/concludi", corpo("conferma" to "CONCLUDI")) }
+
     val statiNomi = mapOf("disponibile" to "Disponibile", "impegnata" to "In intervento", "trasferimento" to "In trasferimento", "fuori" to "Fuori servizio")
+    val statiColori = mapOf("disponibile" to 0xFF16A34A, "impegnata" to 0xFFEA580C, "trasferimento" to 0xFF2563EB, "fuori" to 0xFF94A3B8)
     val richiesteNomi = mapOf("rinforzi" to "Servono rinforzi", "materiale" to "Serve materiale", "sanitario" to "Serve un sanitario", "rientro" to "Rientriamo", "altro" to "Messaggio")
 }

@@ -1,0 +1,243 @@
+package io.github.andreadp271.castelsafe.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import io.github.andreadp271.castelsafe.data.Emergenze
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+// ---- lettura dei JSON del server ----
+internal fun JsonObject.s(k: String) = this[k]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull.orEmpty()
+internal fun JsonObject.n(k: String) = this[k]?.takeIf { it !is JsonNull }?.jsonPrimitive?.longOrNull
+internal fun JsonObject.d(k: String) = this[k]?.takeIf { it !is JsonNull }?.jsonPrimitive?.doubleOrNull
+internal fun JsonObject.list(k: String): List<JsonObject> = (this[k] as? JsonArray)?.map { it.jsonObject }.orEmpty()
+internal fun JsonObject.strs(k: String): List<String> = (this[k] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty()
+internal fun JsonObject.obj(k: String): JsonObject? = this[k] as? JsonObject
+
+internal fun adesso() = System.currentTimeMillis() / 1000
+private val fOra = SimpleDateFormat("HH:mm", Locale.ITALY)
+private val fData = SimpleDateFormat("dd/MM HH:mm", Locale.ITALY)
+internal fun ora(t: Long): String = Date(t * 1000).let { if (fData.format(it).take(5) == fData.format(Date()).take(5)) fOra.format(it) else fData.format(it) }
+internal fun fa(t: Long): String { val m = (adesso() - t) / 60; return if (m < 1) "adesso" else if (m < 60) "$m min fa" else "${m / 60} h ${m % 60} min fa" }
+internal fun durata(sec: Long) = "${sec / 3600}h ${"%02d".format(sec / 60 % 60)}m"
+internal fun giorno(t: Long): String {
+    val g = ((Date().time / 86_400_000) - (t * 1000 / 86_400_000)).toInt()
+    return when (g) { 0 -> "Oggi"; 1 -> "Ieri"; else -> SimpleDateFormat("EEEE d MMMM", Locale.ITALY).format(Date(t * 1000)) }
+}
+
+internal const val SILENZIO = 30 * 60
+internal fun JsonObject.silente() = n("aggiornata")?.let { s("stato") != "fuori" && adesso() - it > SILENZIO } == true
+
+internal fun colore(hex: String) = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color(0xFF1565C0))
+internal fun statoColore(stato: String) = Color(Emergenze.statiColori[stato] ?: 0xFF16A34A)
+
+/** Stato condiviso delle schermate: i dati del server, le azioni e la finestra aperta. */
+internal class Em(
+    val st: JsonObject,
+    /** Esegue una chiamata al server, mostra l'errore se fallisce e ricarica i dati. */
+    val esegui: (suspend () -> Unit) -> Unit,
+    /** Apre una finestra di dialogo; il parametro è la funzione che la chiude. */
+    val mostra: (@Composable (() -> Unit) -> Unit) -> Unit,
+    val avviso: (String) -> Unit,
+) {
+    val coc get() = st.s("ruolo") == "coc"
+    val dati get() = st.obj("coc") ?: buildJsonObject { }
+    val squadre get() = st.list("squadre")
+    val sq get() = squadre.firstOrNull() ?: buildJsonObject { }
+    val richieste get() = st.list("richieste")
+    val messaggi get() = st.list("messaggi")
+    val presenze get() = st.list("presenze")
+    fun squadra(id: String) = squadre.firstOrNull { it.s("id") == id }
+
+    /** La sede COC è sempre la prima postazione (id "coc"): le squadre possono essere assegnate lì. */
+    val postazioni: List<JsonObject> by lazy {
+        listOf(buildJsonObject {
+            put("id", "coc"); put("coc", true); put("nome", dati.s("sede_nome").ifBlank { "Sede COC" }); put("note", dati.s("sede_indirizzo"))
+            dati.d("sede_lat")?.let { put("lat", it) }; dati.d("sede_lon")?.let { put("lon", it) }; put("colore", "#ff6600")
+        }) + st.list("postazioni")
+    }
+    fun postazione(id: String?) = postazioni.firstOrNull { it.s("id") == id }
+    fun nomePost(id: String?) = postazione(id)?.s("nome") ?: "senza postazione"
+}
+
+@Composable
+internal fun Dot(c: Color, size: Int = 12) = Box(Modifier.size(size.dp).clip(CircleShape).background(c))
+
+/** Finestra con un campo di testo (o più righe). */
+@Composable
+internal fun CampoDialog(
+    titolo: String, aiuto: String = "", iniziale: String = "", multiriga: Boolean = false, tipo: KeyboardType = KeyboardType.Text,
+    maiuscole: Boolean = false, ok: String = "Salva", onOk: (String) -> Unit, onChiudi: () -> Unit,
+) {
+    var v by remember { mutableStateOf(iniziale) }
+    AlertDialog(
+        onDismissRequest = onChiudi, title = { Text(titolo) },
+        text = {
+            OutlinedTextField(
+                v, { v = it }, Modifier.fillMaxWidth(), singleLine = !multiriga, minLines = if (multiriga) 4 else 1, maxLines = if (multiriga) 10 else 1,
+                supportingText = if (aiuto.isNotEmpty()) ({ Text(aiuto) }) else null,
+                keyboardOptions = KeyboardOptions(keyboardType = tipo, capitalization = if (maiuscole) KeyboardCapitalization.Words else KeyboardCapitalization.Sentences),
+            )
+        },
+        confirmButton = { TextButton({ onOk(v.trim()); onChiudi() }) { Text(ok) } },
+        dismissButton = { TextButton(onChiudi) { Text("Annulla") } },
+    )
+}
+
+/** Finestra con un elenco di scelte (id, etichetta). */
+@Composable
+internal fun ScegliDialog(titolo: String, voci: List<Pair<String, String>>, scelto: String? = null, onScelta: (String) -> Unit, onChiudi: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onChiudi, title = { Text(titolo) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                voci.forEach { (id, label) ->
+                    Row(Modifier.fillMaxWidth().clickable { onScelta(id); onChiudi() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        RadioButton(id == scelto, null)
+                        Text(label)
+                    }
+                }
+            }
+        },
+        confirmButton = {}, dismissButton = { TextButton(onChiudi) { Text("Chiudi") } },
+    )
+}
+
+@Composable
+internal fun ConfermaDialog(titolo: String, testo: String, ok: String, pericolo: Boolean = false, onOk: () -> Unit, onChiudi: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onChiudi, title = { Text(titolo) }, text = { Text(testo) },
+        confirmButton = {
+            TextButton({ onOk(); onChiudi() }, colors = if (pericolo) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.textButtonColors()) { Text(ok) }
+        },
+        dismissButton = { TextButton(onChiudi) { Text("Annulla") } },
+    )
+}
+
+/** Riga "etichetta: valore" con matita per modificare. */
+@Composable
+internal fun RigaCampo(label: String, valore: String, onModifica: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().then(if (onModifica != null) Modifier.clickable(onClick = onModifica) else Modifier).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Muted(label)
+            Text(valore.ifBlank { "—" }, color = if (valore.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified)
+        }
+        if (onModifica != null) Icon(Icons.Default.Edit, "Modifica $label", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+internal fun Etichetta(testo: String, c: Color) {
+    Surface(color = c.copy(alpha = 0.15f), contentColor = c, shape = androidx.compose.foundation.shape.RoundedCornerShape(50)) {
+        Text(testo, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+internal val SUGG_MEZZI = listOf("Pickup 4x4", "Furgone", "Autovettura", "Camion", "Carrello", "Modulo antincendio")
+internal val SUGG_ATTREZZI = listOf("Motopompa", "Generatore", "Torre faro", "Motosega", "Sacchi di sabbia", "Pale e badili", "Radio portatile")
+internal val RICH_ORDINE = listOf("rinforzi", "materiale", "sanitario", "rientro", "altro")
+internal val STATI_ORDINE = listOf("disponibile", "impegnata", "trasferimento", "fuori")
+internal val MSG_PRONTI = listOf("Rientrate alla sede COC", "Restate in postazione", "Chiamate la sala operativa", "Aggiornate la vostra posizione", "Fine turno: potete rientrare")
+internal val COLORI = listOf("#8d021f", "#c2410c", "#ca8a04", "#15803d", "#0e8a8a", "#1d4ed8", "#7e22ce", "#78350f", "#475569")
+internal val NOMI_ICONE = mapOf("casa" to "Sede", "comando" to "Comando", "tenda" to "Campo", "raccolta" to "Punto di raccolta", "mezzi" to "Mezzi", "sanitario" to "Sanitario",
+    "protezione" to "Protezione civile", "attrezzi" to "Officina", "radio" to "Radio", "acqua" to "Idraulico", "ristoro" to "Ristoro", "fuoco" to "Antincendio",
+    "energia" to "Energia", "cantiere" to "Transenna", "pericolo" to "Pericolo", "parcheggio" to "Parcheggio")
+
+/** Nome del campo di una squadra, per le finestre di modifica. */
+internal val CAMPI_SQ = mapOf("nome" to "Nome squadra", "provenienza" to "Provenienza / ente", "capo" to "Caposquadra", "telefono" to "Telefono del caposquadra",
+    "posizione" to "Posizione attuale", "membri" to "Persone", "mezzi" to "Mezzi", "attrezzi" to "Attrezzi")
+internal val LISTE_SQ = setOf("membri", "mezzi", "attrezzi")
+
+/** Modifica di un campo di una squadra: [sid] null = la propria squadra (ruolo squadra). */
+internal fun Em.modificaCampo(s: JsonObject, k: String) {
+    val lista = k in LISTE_SQ
+    val iniziale = if (lista) s.strs(k).joinToString("\n") else s.s(k)
+    mostra { chiudi ->
+        CampoDialog(
+            CAMPI_SQ[k] ?: k, if (lista) "Uno per riga." else "", iniziale, multiriga = lista, tipo = if (k == "telefono") KeyboardType.Phone else KeyboardType.Text,
+            maiuscole = k in setOf("nome", "capo", "provenienza", "membri"),
+            onOk = { t ->
+                val v: Any = if (lista) t.lines().map { it.trim() }.filter { it.isNotEmpty() } else t
+                esegui { if (coc) Emergenze.squadra(s.s("id"), k to v) else Emergenze.miaSquadra(k to v) }
+            },
+            onChiudi = chiudi,
+        )
+    }
+}
+
+internal fun Em.cambiaStato(s: JsonObject) = mostra { chiudi ->
+    ScegliDialog("Stato della squadra", STATI_ORDINE.map { it to (Emergenze.statiNomi[it] ?: it) }, s.s("stato"),
+        { v -> esegui { if (coc) Emergenze.squadra(s.s("id"), "stato" to v) else Emergenze.miaSquadra("stato" to v) } }, chiudi)
+}
+
+internal fun Em.cambiaPostazione(s: JsonObject) = mostra { chiudi ->
+    ScegliDialog("Postazione", listOf("" to "— senza postazione —") + postazioni.map { it.s("id") to it.s("nome") }, s.s("postazione_id"),
+        { v -> esegui { if (coc) Emergenze.squadra(s.s("id"), "postazione_id" to v.ifEmpty { null }) else Emergenze.miaSquadra("postazione_id" to v.ifEmpty { null }) } }, chiudi)
+}
+
+/** Presenze (inizio/fine servizio) di una squadra. */
+@Composable
+internal fun PresenzeBox(em: Em, s: JsonObject) {
+    val membri = s.strs("membri")
+    if (membri.isEmpty()) return
+    val sid = s.s("id")
+    val pr = em.presenze.filter { it.s("sid") == sid }
+    fun aperta(n: String) = pr.firstOrNull { it.s("nome") == n && it["uscita"].let { u -> u == null || u is JsonNull } }
+    fun totale(n: String) = pr.filter { it.s("nome") == n }.sumOf { (it.n("uscita") ?: adesso()) - (it.n("entrata") ?: 0) }
+    val dentro = membri.count { aperta(it) != null }
+    Column(Modifier.padding(top = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text("Presenze", fontWeight = FontWeight.SemiBold); Muted("$dentro su ${membri.size} in servizio") }
+            if (dentro < membri.size) TextButton({ em.esegui { Emergenze.presenza(sid, "*", true) } }) { Text("Tutti in servizio") }
+            if (dentro > 0) TextButton({ em.esegui { Emergenze.presenza(sid, "*", false) } }) { Text("Fine per tutti") }
+        }
+        membri.forEach { n ->
+            val a = aperta(n); val t = totale(n)
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Dot(if (a != null) Color(0xFF16A34A) else Color(0xFFCBD5E1))
+                Column(Modifier.weight(1f)) {
+                    Text(n)
+                    Muted((if (a != null) "in servizio dalle ${ora(a.n("entrata") ?: 0)}" else "non in servizio") + if (t > 0) " · totale ${durata(t)}" else "")
+                }
+                if (a != null) TextButton({ em.esegui { Emergenze.presenza(sid, n, false) } }) { Text("Fine") }
+                else FilledTonalButton({ em.esegui { Emergenze.presenza(sid, n, true) } }) { Text("Inizio") }
+            }
+        }
+    }
+}
+
+/** Richiesta della squadra al COC, con testo facoltativo. */
+internal fun Em.chiedi(tipo: String) = mostra { chiudi ->
+    CampoDialog(Emergenze.richiesteNomi[tipo] ?: tipo, "Aggiungi un dettaglio, se serve (facoltativo).", multiriga = true, ok = "Invia al COC",
+        onOk = { t -> esegui { Emergenze.richiesta(tipo, t) } }, onChiudi = chiudi)
+}
