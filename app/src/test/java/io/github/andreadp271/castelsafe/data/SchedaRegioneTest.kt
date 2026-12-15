@@ -1,0 +1,36 @@
+package io.github.andreadp271.castelsafe.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class SchedaRegioneTest {
+    private val righe = listOf(
+        "REGIONE DEL VENETO | MODULO ACCREDITAMENTO SQUADRA 154908",
+        "Associazione: PROTEZIONE CIVILE MONTEBELLUNA - ODV | Caposquadra Mario Rossi",
+        "Attivazione del 12/12/2026 | Recapito caposquadra 333 1234567",
+        "N | C O G N O M E | NOME | CODICE FISCALE | TELEFONO | NATO IL",
+        "1 | Rossi Mario | RSSMRA80A01H501U | 333-1234567 | 01/01/1980",
+        "2 | Bianchi Luca | BNCLCU85B02H501X | 3479876543 | 02/02/1985",
+        "TIPO | TARGA | DAL | AL",
+        "Pickup 4x4 | AB123CD | 12/12/2026 | 14/12/2026",
+        "con modulo",
+        "Motopompa | 12/12/26 | 14/12/26",
+    )
+
+    @Test fun leggeLaScheda() {
+        val s = SchedaRegione.leggi(righe)!!
+        assertEquals("154908", s.id)
+        assertEquals("PROTEZIONE CIVILE MONTEBELLUNA - ODV", s.provenienza)
+        assertEquals("PROTEZIONE CIVILE MONTEBELLUNA", s.nome)
+        assertEquals("Rossi Mario", s.capo) // scritto come in tabella
+        assertEquals("333-1234567".replace("-", ""), s.telefono)
+        assertEquals(listOf("Rossi Mario", "Bianchi Luca"), s.membri)
+        assertEquals(listOf("Pickup 4x4 con modulo AB123CD"), s.mezzi)
+        assertEquals(listOf("Motopompa"), s.attrezzi)
+    }
+
+    @Test fun nonUnaScheda() {
+        assertNull(SchedaRegione.leggi(listOf("Verbale di riunione", "Presenti: tutti")))
+    }
+}

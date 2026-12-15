@@ -64,7 +64,7 @@ internal fun LazyListScope.cocSquadre(em: Em, filtro: String, onFiltro: (String)
     item(key = "riepilogo") { Riepilogo(em, filtro, onFiltro) }
     item(key = "azioni") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton({ nuovaSquadra(em) }, Modifier.weight(1f)) { Icon(ic("piu"), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Nuova squadra", maxLines = 1) }
+            FilledTonalButton({ em.wizard(true) },Modifier.weight(1f)) { Icon(ic("piu"), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Nuova squadra", maxLines = 1) }
             OutlinedButton({ messaggio(em, null) }, Modifier.weight(1f)) { Icon(ic("msg"), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Messaggio a tutte", maxLines = 1) }
         }
     }
@@ -177,7 +177,7 @@ private fun SquadraCard(em: Em, s: JsonObject) {
                 Spacer(Modifier.weight(1f))
                 val lat = p?.d("lat"); val lon = p?.d("lon")
                 if (lat != null && lon != null) IconButton({ navigateTo(ctx, lat, lon, p.s("nome")) }) { Icon(ic("naviga"), "Naviga alla postazione") }
-                IconButton({ invito(ctx, s) }) { Icon(ic("qr"), "Condividi l'invito", Modifier.size(22.dp)) }
+                IconButton({ invitoQr(em, s) }) { Icon(ic("qr"), "QR d'invito", Modifier.size(22.dp)) }
                 Box {
                     IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Altre azioni") }
                     DropdownMenu(menu, { menu = false }) {
@@ -196,11 +196,6 @@ private fun SquadraCard(em: Em, s: JsonObject) {
     }
 }
 
-private fun invito(ctx: android.content.Context, s: JsonObject) {
-    val link = Config.SQUADRE_API.removeSuffix("api/") + "?codice=" + s.s("codice")
-    share(ctx, "CastelSafe · gestione emergenze\nSquadra: ${s.nome()}\nCodice di accesso: ${s.s("codice")}\nOppure apri: $link")
-}
-
 /** Messaggio del COC: a una squadra o (s == null) a tutte. */
 internal fun messaggio(em: Em, s: JsonObject?) = em.mostra { chiudi ->
     var t by remember { mutableStateOf("") }
@@ -215,43 +210,6 @@ internal fun messaggio(em: Em, s: JsonObject?) = em.mostra { chiudi ->
             }
         },
         confirmButton = { TextButton({ em.esegui { Emergenze.messaggio(s?.s("id"), t.trim()) }; chiudi() }, enabled = t.isNotBlank()) { Text("Invia") } },
-        dismissButton = { TextButton(chiudi) { Text("Annulla") } },
-    )
-}
-
-private fun nuovaSquadra(em: Em) = em.mostra { chiudi ->
-    var nome by remember { mutableStateOf("") }
-    var prov by remember { mutableStateOf("") }
-    var capo by remember { mutableStateOf("") }
-    var tel by remember { mutableStateOf("") }
-    val ctx = LocalContext.current
-    fun campo(v: String, l: String, set: (String) -> Unit, tipo: KeyboardType = KeyboardType.Text) =
-        @Composable { OutlinedTextField(v, set, Modifier.fillMaxWidth(), label = { Text(l) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = tipo, capitalization = KeyboardCapitalization.Words)) }
-    AlertDialog(
-        onDismissRequest = chiudi, title = { Text("Nuova squadra") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                campo(nome, "Nome squadra", { nome = it })()
-                campo(prov, "Provenienza / ente", { prov = it })()
-                campo(capo, "Caposquadra", { capo = it })()
-                campo(tel, "Telefono del caposquadra", { tel = it }, KeyboardType.Phone)()
-                Muted("Mezzi, attrezzi e persone si aggiungono dopo, dalla scheda della squadra.")
-            }
-        },
-        confirmButton = {
-            TextButton({
-                em.esegui {
-                    val s = Emergenze.squadraNuova("nome" to nome, "provenienza" to prov, "capo" to capo, "telefono" to tel)
-                    em.mostra { c2 ->
-                        AlertDialog(onDismissRequest = c2, title = { Text("Squadra creata") },
-                            text = { Text("${s.nome()}\nCodice di accesso: ${s.s("codice")}") },
-                            confirmButton = { TextButton({ invito(ctx, s); c2() }) { Text("Condividi invito") } },
-                            dismissButton = { TextButton(c2) { Text("Chiudi") } })
-                    }
-                }
-                chiudi()
-            }, enabled = nome.isNotBlank()) { Text("Crea") }
-        },
         dismissButton = { TextButton(chiudi) { Text("Annulla") } },
     )
 }

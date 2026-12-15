@@ -1,5 +1,8 @@
 package io.github.andreadp271.castelsafe.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -25,7 +29,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.andreadp271.castelsafe.data.AppSettings
 import io.github.andreadp271.castelsafe.data.Emergenze
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
@@ -48,14 +56,31 @@ private fun EmergenzeLogin(onEntrato: () -> Unit) {
     var segreto by remember { mutableStateOf("") }
     var errore by remember { mutableStateOf<String?>(null) }
     var attesa by remember { mutableStateOf(false) }
-    fun entra() {
-        if (segreto.isBlank() || attesa) return
+    fun entra(daQr: String? = null) {
+        val chi = if (daQr != null) false else coc
+        val cosa = daQr ?: segreto
+        if (cosa.isBlank() || attesa) return
         attesa = true
         scope.launch {
-            runCatching { Emergenze.login(coc, segreto) }
+            runCatching { Emergenze.login(chi, cosa) }
                 .onSuccess { onEntrato() }
-                .onFailure { errore = it.message ?: "Accesso non riuscito" }
+                .onFailure { errore = (if (daQr != null) "QR letto, ma l'accesso non è riuscito: " else "") + (it.message ?: "Accesso non riuscito") }
             attesa = false
+        }
+    }
+    val ctx = LocalContext.current
+    fun daTesto(testo: String?) {
+        if (testo == null) return
+        val c = codiceDaQr(testo)
+        if (c == null) { coc = false; errore = "Questo QR non è un invito per una squadra."; return }
+        coc = false; segreto = c; errore = null
+        entra(c)
+    }
+    val scanner = rememberLauncherForActivityResult(ScanContract()) { r -> daTesto(r.contents) }
+    val foto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            val t = withContext(Dispatchers.Default) { leggiQrDaFoto(ctx, uri) }
+            if (t == null) { coc = false; errore = "Nessun QR trovato nella foto: riprova con un'immagine più nitida." } else daTesto(t)
         }
     }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(screenPadding)) {
@@ -68,6 +93,18 @@ private fun EmergenzeLogin(onEntrato: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(12.dp))
+            if (!coc) {
+                Button({
+                    scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Inquadra il QR d'invito della squadra")
+                        .setBeepEnabled(false).setOrientationLocked(false))
+                }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !attesa) {
+                    Icon(ic("qr"), null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Inquadra il QR d'invito")
+                }
+                TextButton({ foto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.fillMaxWidth(), enabled = !attesa) {
+                    Text("Usa una foto o uno screenshot del QR")
+                }
+                Muted("oppure scrivi il codice", Modifier.fillMaxWidth().padding(vertical = 4.dp))
+            }
             OutlinedTextField(
                 segreto, { segreto = it; errore = null }, Modifier.fillMaxWidth(),
                 label = { Text(if (coc) "Password del COC" else "Codice della squadra") }, singleLine = true,
@@ -78,7 +115,8 @@ private fun EmergenzeLogin(onEntrato: () -> Unit) {
                 supportingText = { Text(errore ?: if (coc) "La password della sala operativa." else "Il codice di 6 caratteri ricevuto con l'invito.") },
             )
             Spacer(Modifier.height(8.dp))
-            Button(::entra, Modifier.fillMaxWidth(), enabled = segreto.isNotBlank() && !attesa) { Text(if (attesa) "Accesso…" else "Entra") }
+            (if (coc) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()).let { col ->
+            Button({ entra() }, Modifier.fillMaxWidth(), enabled = segreto.isNotBlank() && !attesa, colors = col) { Text(if (attesa) "Accesso…" else "Entra") } }
         }
     }
 }
@@ -95,10 +133,29 @@ private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () 
     var filtro by rememberSaveable { mutableStateOf("") }
     var diarioSq by rememberSaveable { mutableStateOf("") }
     val snack = remember { SnackbarHostState() }
+    val ctx = LocalContext.current
+    var noti by remember { mutableStateOf<Set<String>?>(null) } // richieste (COC) o messaggi (squadra) già visti
+    var wizard by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var guidaVista by rememberSaveable { mutableStateOf(false) }
 
     suspend fun carica() {
         runCatching { Emergenze.stato() }
-            .onSuccess { st = it; aggiornato = adesso() }
+            .onSuccess {
+                st = it; aggiornato = adesso()
+                val coc = it.s("ruolo") == "coc"
+                val ids = (if (coc) it.list("richieste").filter { r -> r["gestita"].let { g -> g == null || g is kotlinx.serialization.json.JsonNull } }
+                    else it.list("messaggi").filter { m -> m["letto"].let { l -> l == null || l is kotlinx.serialization.json.JsonNull } }).map { x -> x.s("id") }
+                val nuovi = noti?.let { n -> ids.filter { x -> x !in n } }.orEmpty()
+                noti = noti.orEmpty() + ids
+                if (nuovi.isNotEmpty()) {
+                    suonaAvviso(ctx)
+                    scope.launch { snack.showSnackbar(if (coc) (if (nuovi.size == 1) "Nuova richiesta da una squadra" else "${nuovi.size} nuove richieste dalle squadre") else "Nuovo messaggio dal COC") }
+                }
+                // primo accesso di una squadra senza dati: si parte guidati, come sul web
+                val s0 = it.list("squadre").firstOrNull()
+                if (!coc && !guidaVista && s0 != null && s0.s("capo").isEmpty() && s0.strs("membri").isEmpty()) wizard = false
+                guidaVista = true
+            }
             .onFailure { if (it is Emergenze.NonAutorizzato) onEsci() else snack.showSnackbar("Impossibile aggiornare: ${it.message}") }
     }
     val lc = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -112,7 +169,7 @@ private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () 
         }
     }
     val d = st
-    val em = d?.let { Em(it, esegui, { f -> dialogo = f }, { m -> scope.launch { snack.showSnackbar(m) } }) }
+    val em = d?.let { Em(it, esegui, { f -> dialogo = f }, { m -> scope.launch { snack.showSnackbar(m) } }, { n -> wizard = n }) }
     val sotto = when {
         em == null -> "Caricamento…"
         em.coc -> "Sala COC · aggiornato alle ${ora(aggiornato)}"
@@ -160,6 +217,7 @@ private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () 
                 }
             }
         }
+        if (em != null) wizard?.let { n -> WizardSquadra(em, n) { wizard = null } }
         SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp))
         dialogo?.invoke { dialogo = null }
     }

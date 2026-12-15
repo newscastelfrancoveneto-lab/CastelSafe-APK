@@ -11,3 +11,5 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+# PdfBox-Android (scheda PDF della Regione): il decoder JPEG2000 è facoltativo
+-dontwarn com.gemalto.jp2.**

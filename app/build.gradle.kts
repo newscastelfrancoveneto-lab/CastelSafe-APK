@@ -61,6 +61,10 @@ android {
         compose = true
         buildConfig = true
     }
+    packaging {
+        // PdfBox porta con sé BouncyCastle: le tabelle della crittografia post-quantistica (4 MB) non servono a leggere una scheda
+        resources.excludes += "org/bouncycastle/pqc/**"
+    }
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
@@ -83,6 +87,9 @@ dependencies {
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.glance:glance-appwidget:1.1.1")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0") // lettura del QR d'invito (Apache 2.0)
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") // testo della scheda PDF della Regione (Apache 2.0)
+    implementation("com.google.zxing:core:3.5.3") // QR d'invito: generazione e lettura dalle foto
 
     testImplementation("junit:junit:4.13.2")
 }

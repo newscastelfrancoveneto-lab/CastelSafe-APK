@@ -133,6 +133,7 @@ internal fun LazyListScope.squadraItems(em: Em) {
     item(key = "t-squadra") { SectionTitle("La vostra squadra") }
     item(key = "squadra") {
         Panel(padding = 14.dp) {
+            FilledTonalButton({ em.wizard(false) }, Modifier.fillMaxWidth()) { Icon(ic("modifica"), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Rivedi tutto passo passo") }
             CAMPI_SQ.keys.filter { it != "posizione" }.forEach { k -> RigaCampo(CAMPI_SQ[k]!!, s.campo(k)) { em.modificaCampo(s, k) } }
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             PresenzeBox(em, s)

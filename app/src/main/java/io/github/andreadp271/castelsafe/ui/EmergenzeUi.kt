@@ -78,6 +78,8 @@ internal class Em(
     /** Apre una finestra di dialogo; il parametro è la funzione che la chiude. */
     val mostra: (@Composable (() -> Unit) -> Unit) -> Unit,
     val avviso: (String) -> Unit,
+    /** Apre la procedura guidata: true = nuova squadra (COC), false = la squadra rivede i suoi dati. */
+    val wizard: (Boolean) -> Unit = {},
 ) {
     val coc get() = st.s("ruolo") == "coc"
     val dati get() = st.obj("coc") ?: buildJsonObject { }
@@ -327,9 +329,26 @@ internal fun TestataScheda(icona: @Composable () -> Unit, titolo: String, sotto:
     }
 }
 
-/** Pulsante di chiamata tonale, uguale in tutte le schermate del gestionale. */
+/** wa.me vuole il prefisso internazionale senza +: i numeri senza prefisso si considerano italiani, come sul web. */
+internal fun linkWhatsApp(tel: String): String {
+    val pulito = tel.replace(Regex("[^\\d+]"), "")
+    val estero = Regex("^(\\+|00)").containsMatchIn(tel.trim())
+    return "https://wa.me/" + if (estero) pulito.replace(Regex("^(\\+|00)"), "") else "39" + pulito.replace("+", "")
+}
+
+/** Pulsante del telefono, uguale in tutte le schermate del gestionale: apre Chiama, SMS e WhatsApp, come sul web. */
 @Composable
 internal fun ChiamaBtn(tel: String, descr: String, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    FilledTonalIconButton({ dial(ctx, tel) }, modifier) { Icon(ic("phone"), descr, Modifier.size(20.dp)) }
+    var menu by remember { mutableStateOf(false) }
+    val n = tel.replace(Regex("[^\\d+]"), "")
+    Box(modifier) {
+        FilledTonalIconButton({ menu = true }) { Icon(ic("phone"), "$descr: chiama o scrivi", Modifier.size(20.dp)) }
+        DropdownMenu(menu, { menu = false }) {
+            Text(tel, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            DropdownMenuItem({ Text("Chiama") }, { menu = false; dial(ctx, n) }, leadingIcon = { Icon(ic("phone"), null, Modifier.size(20.dp)) })
+            DropdownMenuItem({ Text("Messaggio (SMS)") }, { menu = false; openUrl(ctx, "smsto:$n") }, leadingIcon = { Icon(ic("msg"), null, Modifier.size(20.dp)) })
+            DropdownMenuItem({ Text("WhatsApp") }, { menu = false; openUrl(ctx, linkWhatsApp(tel)) }, leadingIcon = { Icon(ic("wa"), null, Modifier.size(20.dp)) })
+        }
+    }
 }
