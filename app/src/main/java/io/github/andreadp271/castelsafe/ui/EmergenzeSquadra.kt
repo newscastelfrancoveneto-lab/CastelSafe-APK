@@ -117,10 +117,10 @@ internal fun LazyListScope.squadraItems(em: Em) {
                 ultime.forEach { r ->
                     Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(ora(r.n("t") ?: 0), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text((Emergenze.richiesteNomi[r.s("tipo")] ?: r.s("tipo")) + if (r.s("testo").isNotEmpty()) " — " + r.s("testo") else "", Modifier.weight(1f),
+                        Text(em.richLabel(r) + if (r.s("testo").isNotEmpty()) " — " + r.s("testo") else "", Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val g = r.n("gestita")
-                        if (g != null) Etichetta("presa ${ora(g)}", Color(0xFF16A34A)) else Etichetta("in attesa", AMBRA)
+                        if (g != null) Etichetta("${when (r.s("esito")) { "rifiutata" -> "rifiutata"; "confermata" -> "confermata"; else -> "presa" }} ${ora(g)}", if (r.s("esito") == "rifiutata") Color(0xFFDC2626) else Color(0xFF16A34A)) else Etichetta("in attesa", AMBRA)
                     }
                 }
             }

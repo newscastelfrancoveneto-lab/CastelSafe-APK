@@ -46,12 +46,15 @@ internal fun LazyListScope.richiesteAperte(em: Em) {
         val sq = em.squadra(r.s("sid"))
         val rosso = MaterialTheme.colorScheme.error
         Scheda(rosso) {
-            TestataScheda(ic("campana"), rosso, Emergenze.richiesteNomi[r.s("tipo")] ?: r.s("tipo"),
+            TestataScheda(ic("campana"), rosso, em.richLabel(r),
                 "${sq?.nome() ?: r.s("squadra")} · ${ora(r.n("t") ?: 0)} (${fa(r.n("t") ?: 0)})") {
                 if (sq != null && sq.s("telefono").isNotEmpty()) ChiamaBtn(sq.s("telefono"), "Chiama il capo di ${sq.nome()}")
             }
             if (r.s("testo").isNotEmpty()) Text(r.s("testo"), style = MaterialTheme.typography.bodyMedium)
-            Button({ em.esegui { Emergenze.gestita(r.s("id")) } }, Modifier.fillMaxWidth()) {
+            if (r.s("tipo") == "postazione") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ em.esegui { Emergenze.esito(r.s("id"), true) } }, Modifier.weight(1f)) { Icon(ic("check"), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Conferma") }
+                OutlinedButton({ em.esegui { Emergenze.esito(r.s("id"), false) } }, Modifier.weight(1f)) { Text("Rifiuta") }
+            } else Button({ em.esegui { Emergenze.gestita(r.s("id")) } }, Modifier.fillMaxWidth()) {
                 Icon(ic("check"), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Presa in carico")
             }
         }
@@ -516,7 +519,7 @@ private fun reportTesto(em: Em): String = buildString {
         appendLine("${p.s("nome")} (${em.squadra(p.s("sid"))?.nome() ?: "—"}): ${ora(e)} → ${u?.let { ora(it) } ?: "in servizio"} · ${durata((u ?: adesso()) - e)}")
     }
     appendLine("\nRICHIESTE")
-    em.richieste.forEach { r -> appendLine("${ora(r.n("t") ?: 0)} ${r.s("squadra")}: ${Emergenze.richiesteNomi[r.s("tipo")]} ${r.s("testo")} — ${r.n("gestita")?.let { "presa in carico ${ora(it)}" } ?: "NON gestita"}") }
+    em.richieste.forEach { r -> appendLine("${ora(r.n("t") ?: 0)} ${r.s("squadra")}: ${em.richLabel(r)} ${r.s("testo")} — ${r.n("gestita")?.let { "${r.s("esito").ifEmpty { "presa in carico" }} ${ora(it)}" } ?: "NON gestita"}") }
     appendLine("\nDIARIO")
     em.st.list("diario").forEach { d -> appendLine("${ora(d.n("t") ?: 0)} ${d.s("squadra").ifEmpty { "COC" }}: ${d.s("testo")}") }
 }

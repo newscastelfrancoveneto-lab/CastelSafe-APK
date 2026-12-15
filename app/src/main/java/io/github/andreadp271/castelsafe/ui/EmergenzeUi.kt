@@ -225,9 +225,20 @@ internal fun Em.cambiaStato(s: JsonObject) = mostra { chiudi ->
 
 internal fun Em.cambiaPostazione(s: JsonObject) = mostra { chiudi ->
     ScegliDialog("Postazione", listOf("" to "Senza postazione") + postazioni.map { it.s("id") to it.s("nome") }, s.s("postazione_id"),
-        { v -> esegui { if (coc) Emergenze.squadra(s.s("id"), "postazione_id" to v.ifEmpty { null }) else Emergenze.miaSquadra("postazione_id" to v.ifEmpty { null }) } }, chiudi,
+        { v ->
+            if (coc) esegui { Emergenze.squadra(s.s("id"), "postazione_id" to v.ifEmpty { null }) }
+            else if (v != s.s("postazione_id")) mostra { c2 -> // la squadra non si sposta da sola: chiede al COC, con il motivo
+                CampoDialog("Cambio postazione", "Verso: ${if (v.isEmpty()) "nessuna postazione" else nomePost(v)}. Scrivi il motivo: il COC conferma o rifiuta.",
+                    multiriga = true, ok = "Invia al COC",
+                    onOk = { t -> esegui { Emergenze.miaSquadra("postazione_id" to v.ifEmpty { null }, "motivo" to t) } }, onChiudi = c2)
+            }
+        }, chiudi,
         postazioni.associate { it.s("id") to it.s("note") })
 }
+
+/** Titolo di una richiesta: il cambio postazione dice anche dove. */
+internal fun Em.richLabel(r: JsonObject): String =
+    if (r.s("tipo") == "postazione") "Cambio postazione → ${nomePost(r.s("dest"))}" else Emergenze.richiesteNomi[r.s("tipo")] ?: r.s("tipo")
 
 /** Presenze (inizio/fine servizio) di una squadra. */
 @Composable

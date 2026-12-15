@@ -92,6 +92,7 @@ object Emergenze {
     suspend fun postazioneElimina(id: String) { call("DELETE", "postazioni/$id") }
     suspend fun messaggio(a: String?, testo: String) { call("POST", "messaggi", corpo("a" to a, "testo" to testo)) }
     suspend fun gestita(richiestaId: String) { call("PUT", "richieste/$richiestaId", corpo()) }
+    suspend fun esito(richiestaId: String, conferma: Boolean) { call("PUT", "richieste/$richiestaId", corpo("esito" to if (conferma) "confermata" else "rifiutata")) }
     suspend fun coc(vararg campi: Pair<String, Any?>) { call("PUT", "coc", corpo(*campi)) }
     suspend fun concludiEvento() { call("POST", "evento/concludi", corpo("conferma" to "CONCLUDI")) }
 

@@ -1,0 +1,1 @@
+Gestione emergenze: la squadra non cambia più postazione da sola. La richiesta, con il motivo, arriva al COC, che la conferma o la rifiuta; la squadra vede l'esito.
