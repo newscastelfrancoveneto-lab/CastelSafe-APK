@@ -259,6 +259,8 @@ fun SettingsScreen(nav: Nav) {
                 Divider()
                 Item(painterResource(R.drawable.ic_tab_mappa), SetColors.about, "Versione web", "Per iPhone e computer", onClick = { openUrl(ctx, Config.SITE_URL) })
                 Divider()
+                Item(painterResource(R.drawable.ic_set_phone), SetColors.about, "Gestione emergenze", "Portale COC e squadre", onClick = { openUrl(ctx, Config.SQUADRE_URL) })
+                Divider()
                 Item(painterResource(R.drawable.ic_set_code), SetColors.about, "Codice sorgente", REPO.removePrefix("https://"), onClick = { openUrl(ctx, REPO) })
                 Divider()
                 Item(painterResource(R.drawable.ic_set_bug), SetColors.about, "Segnala un problema", "Apri una segnalazione su GitHub", onClick = { openUrl(ctx, "$REPO/issues") })

@@ -4,6 +4,8 @@ package io.github.andreadp271.castelsafe.data
 object Config {
     const val API_BASE = "https://andrea.tail04be23.ts.net"
     const val SITE_URL = "https://newscastelfrancoveneto-lab.github.io/CastelSafe/"
+    /** Portale gestione emergenze (COC e squadre), su GitHub Pages. */
+    const val SQUADRE_URL = "${SITE_URL}squadre/static/"
     const val GITHUB_REPO = "newscastelfrancoveneto-lab/CastelSafe-APK"
     const val WEATHER_ZONE = "Treviso e pianura orientale"
     const val RADAR_URL = "https://radar.protezionecivile.it/"
