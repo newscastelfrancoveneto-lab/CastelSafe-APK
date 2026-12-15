@@ -68,4 +68,9 @@ object AppSettings {
     var lastUpdateCheck: Long
         get() = prefs.getLong("last_update_check", 0L)
         set(v) = prefs.edit().putLong("last_update_check", v).apply()
+
+    /** Sessione del portale gestione emergenze (token del server squadre; vuoto = non entrato). */
+    var emergenzeToken: String
+        get() = prefs.getString("emergenze_token", "")!!
+        set(v) = prefs.edit().putString("emergenze_token", v).apply()
 }

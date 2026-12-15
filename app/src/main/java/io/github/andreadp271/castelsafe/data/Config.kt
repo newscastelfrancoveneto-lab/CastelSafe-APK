@@ -6,6 +6,7 @@ object Config {
     const val SITE_URL = "https://newscastelfrancoveneto-lab.github.io/CastelSafe/"
     /** Portale gestione emergenze (COC e squadre), su GitHub Pages. */
     const val SQUADRE_URL = "${SITE_URL}squadre/static/"
+    const val SQUADRE_API = "$API_BASE/squadre/api/"
     const val GITHUB_REPO = "newscastelfrancoveneto-lab/CastelSafe-APK"
     const val WEATHER_ZONE = "Treviso e pianura orientale"
     const val RADAR_URL = "https://radar.protezionecivile.it/"
