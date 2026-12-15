@@ -83,7 +83,10 @@ internal fun LazyListScope.cocSquadre(em: Em, filtro: String, onFiltro: (String)
             }
         }
     }
-    val elenco = sq.sortedBy { it.nome().lowercase() }.filter {
+    // per stato (intervento, trasferimento, disponibili, fuori servizio), poi la più recente in alto
+    val ordine = listOf("impegnata", "trasferimento", "disponibile", "fuori")
+    val elenco = sq.sortedWith(compareBy<JsonObject> { ordine.indexOf(it.stato()).let { i -> if (i < 0) 9 else i } }
+        .thenByDescending { it.n("aggiornata") ?: 0L }.thenBy { it.nome().lowercase() }).filter {
         filtro.isEmpty() || if (filtro == "silenti") it.silente() else it.stato() == filtro
     }
     if (filtro.isNotEmpty()) item(key = "filtro") {
