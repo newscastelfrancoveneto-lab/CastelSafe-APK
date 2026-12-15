@@ -30,6 +30,31 @@ class SchedaRegioneTest {
         assertEquals(listOf("Motopompa"), s.attrezzi)
     }
 
+    // impaginazione del modulo vero (dati inventati), con le varianti che un PDF può dare: colonne attaccate,
+    // telefono mancante o scritto strano
+    @Test fun leggeLeVariantiDellaTabella() {
+        val s = SchedaRegione.leggi(listOf(
+            "MODULO ACCREDITAMENTO SQUADRA | IDENTIFICATIVO",
+            "SQUADRA 150001",
+            "Associazione: Gruppo di Prova - | Caposquadra",
+            "Nucleo di P.C. | Mario Rossi",
+            "Attivazione a cura di Regione del Veneto (id attivazione | Recapito caposquadra",
+            "58000) | 3331234567",
+            "N | COGNOME E NOME | CODICE FISCALE | TELEFONO | PERIODO DI IMPIEGO | ART. 39",
+            "DAL | AL",
+            "1 | Bianchi Luca | BNCLCU85B02C111X | 3479876543 | 10/12/2026 10/12/2026 SI",
+            "2 | Rossi Mario | RSSMRA80A01C111U 3331234567 | 10/12/2026 10/12/2026 SI",
+            "3 | Verdi Anna | VRDNNA90C41C111Y | 33412813.8 | 10/12/2026 10/12/2026 SI",
+            "4 | Neri Paolo | NREPLA70D05C111Z | 10/12/2026 10/12/2026 SI",
+            "5 | De Gialli Rosa | DGLRSO75E45C111W3401112223 | 10/12/2026 10/12/2026 SI",
+            "6Russo Gino | RSSGNI66H10C111V | 340 555 6667 | 10/12/2026 10/12/2026 SI",
+            "TIPO | TARGA | SPECIFICHE MEZZO E DOTAZIONI PARTICOLARI | PERIODO IMPIEGO",
+        ))!!
+        assertEquals(listOf("Bianchi Luca", "Rossi Mario", "Verdi Anna", "Neri Paolo", "De Gialli Rosa", "Russo Gino"), s.membri)
+        assertEquals("Rossi Mario", s.capo)
+        assertEquals("3331234567", s.telefono)
+    }
+
     @Test fun nonUnaScheda() {
         assertNull(SchedaRegione.leggi(listOf("Verbale di riunione", "Presenti: tutti")))
     }

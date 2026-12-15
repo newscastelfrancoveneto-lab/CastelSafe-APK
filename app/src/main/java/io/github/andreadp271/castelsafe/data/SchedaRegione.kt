@@ -15,7 +15,10 @@ data class SchedaSquadra(
  * Ritorna null se le righe non sono di una scheda.
  */
 object SchedaRegione {
-    private val rigaPersona = Regex("""^\d+ (.+?) [A-Z0-9]{16} (\S+) \d{2}/\d{2}/\d{4}""")
+    // riga della tabella persone: numero, nome, codice fiscale, telefono (può mancare), data. Il codice fiscale è
+    // riconosciuto dalla sua forma, così la riga si legge anche se nel PDF due colonne arrivano attaccate.
+    private const val CF = "[A-Z]{6}[0-9LMNPQRSTUV]{2}[A-EHLMPR-T][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]"
+    private val rigaPersona = Regex("""^\d{1,3} ?(.+?) ?$CF ?([+\d][\d .\-/]*?)? ?\d{2}/\d{2}/\d{4}""")
     private val targa = Regex("""\b[A-Z]{2}\d{3}[A-Z]{2}\b""")
 
     fun leggi(righe: List<String>): SchedaSquadra? {
