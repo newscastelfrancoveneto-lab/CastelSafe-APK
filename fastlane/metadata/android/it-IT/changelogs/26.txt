@@ -1,0 +1,1 @@
+Gestione emergenze: le squadre sono in ordine di stato (in intervento, in trasferimento, disponibili, fuori servizio) e, in ogni gruppo, dalla più aggiornata. L'importazione della scheda PDF della Regione legge tutte le persone, anche quando nel PDF le colonne sono attaccate o manca il telefono.
