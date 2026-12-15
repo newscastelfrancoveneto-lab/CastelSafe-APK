@@ -2,29 +2,29 @@ package io.github.andreadp271.castelsafe.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.Dp
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.andreadp271.castelsafe.data.Emergenze
 import kotlinx.serialization.json.JsonArray
@@ -33,7 +33,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -49,6 +48,9 @@ internal fun JsonObject.d(k: String) = this[k]?.takeIf { it !is JsonNull }?.json
 internal fun JsonObject.list(k: String): List<JsonObject> = (this[k] as? JsonArray)?.map { it.jsonObject }.orEmpty()
 internal fun JsonObject.strs(k: String): List<String> = (this[k] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty()
 internal fun JsonObject.obj(k: String): JsonObject? = this[k] as? JsonObject
+
+/** Nome come va mostrato: senza spazi in eccesso, anche dentro le parentesi ("( 154908)" → "(154908)"). */
+internal fun JsonObject.nome() = s("nome").replace(Regex("""\(\s+"""), "(").replace(Regex("""\s+\)"""), ")").trim()
 
 internal fun adesso() = System.currentTimeMillis() / 1000
 private val fOra = SimpleDateFormat("HH:mm", Locale.ITALY)
@@ -66,6 +68,7 @@ internal fun JsonObject.silente() = n("aggiornata")?.let { s("stato") != "fuori"
 
 internal fun colore(hex: String) = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color(0xFF1565C0))
 internal fun statoColore(stato: String) = Color(Emergenze.statiColori[stato] ?: 0xFF16A34A)
+internal fun JsonObject.stato() = s("stato").ifEmpty { "disponibile" }
 
 /** Stato condiviso delle schermate: i dati del server, le azioni e la finestra aperta. */
 internal class Em(
@@ -128,7 +131,7 @@ internal fun ScegliDialog(titolo: String, voci: List<Pair<String, String>>, scel
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 voci.forEach { (id, label) ->
-                    Row(Modifier.fillMaxWidth().clickable { onScelta(id); onChiudi() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onScelta(id); onChiudi() }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         RadioButton(id == scelto, null)
                         Text(label)
                     }
@@ -150,21 +153,25 @@ internal fun ConfermaDialog(titolo: String, testo: String, ok: String, pericolo:
     )
 }
 
-/** Riga "etichetta: valore" con matita per modificare. */
+/** Riga "etichetta  valore" compatta; se si può modificare, tutta la riga è toccabile e ha una piccola matita. */
 @Composable
 internal fun RigaCampo(label: String, valore: String, onModifica: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().then(if (onModifica != null) Modifier.clickable(onClick = onModifica) else Modifier).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Muted(label)
-            Text(valore.ifBlank { "—" }, color = if (valore.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified)
-        }
-        if (onModifica != null) Icon(Icons.Default.Edit, "Modifica $label", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).then(if (onModifica != null) Modifier.clickable(onClick = onModifica) else Modifier).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(label, Modifier.weight(0.4f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            valore.ifBlank { "non indicato" }, Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium,
+            color = if (valore.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface,
+        )
+        if (onModifica != null) Icon(Icons.Default.Edit, "Modifica $label", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
     }
 }
 
 @Composable
 internal fun Etichetta(testo: String, c: Color) {
-    Surface(color = c.copy(alpha = 0.15f), contentColor = c, shape = androidx.compose.foundation.shape.RoundedCornerShape(50)) {
+    Surface(color = c.copy(alpha = 0.15f), contentColor = c, shape = RoundedCornerShape(50)) {
         Text(testo, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -184,7 +191,11 @@ internal val CAMPI_SQ = mapOf("nome" to "Nome squadra", "provenienza" to "Proven
     "posizione" to "Posizione attuale", "membri" to "Persone", "mezzi" to "Mezzi", "attrezzi" to "Attrezzi")
 internal val LISTE_SQ = setOf("membri", "mezzi", "attrezzi")
 
-/** Modifica di un campo di una squadra: [sid] null = la propria squadra (ruolo squadra). */
+/** Valore di un campo della squadra come si mostra nelle righe. */
+internal fun JsonObject.campo(k: String): String =
+    if (k in LISTE_SQ) strs(k).let { l -> if (k == "membri" && l.isNotEmpty()) "${l.size} · " + l.joinToString(", ") else l.joinToString(", ") } else s(k)
+
+/** Modifica di un campo di una squadra (per il ruolo squadra, la propria). */
 internal fun Em.modificaCampo(s: JsonObject, k: String) {
     val lista = k in LISTE_SQ
     val iniziale = if (lista) s.strs(k).joinToString("\n") else s.s(k)
@@ -207,7 +218,7 @@ internal fun Em.cambiaStato(s: JsonObject) = mostra { chiudi ->
 }
 
 internal fun Em.cambiaPostazione(s: JsonObject) = mostra { chiudi ->
-    ScegliDialog("Postazione", listOf("" to "— senza postazione —") + postazioni.map { it.s("id") to it.s("nome") }, s.s("postazione_id"),
+    ScegliDialog("Postazione", listOf("" to "Senza postazione") + postazioni.map { it.s("id") to it.s("nome") }, s.s("postazione_id"),
         { v -> esegui { if (coc) Emergenze.squadra(s.s("id"), "postazione_id" to v.ifEmpty { null }) else Emergenze.miaSquadra("postazione_id" to v.ifEmpty { null }) } }, chiudi)
 }
 
@@ -221,22 +232,22 @@ internal fun PresenzeBox(em: Em, s: JsonObject) {
     fun aperta(n: String) = pr.firstOrNull { it.s("nome") == n && it["uscita"].let { u -> u == null || u is JsonNull } }
     fun totale(n: String) = pr.filter { it.s("nome") == n }.sumOf { (it.n("uscita") ?: adesso()) - (it.n("entrata") ?: 0) }
     val dentro = membri.count { aperta(it) != null }
-    Column(Modifier.padding(top = 8.dp)) {
+    Column(Modifier.padding(top = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text("Presenze", fontWeight = FontWeight.SemiBold); Muted("$dentro su ${membri.size} in servizio") }
-            if (dentro < membri.size) TextButton({ em.esegui { Emergenze.presenza(sid, "*", true) } }) { Text("Tutti in servizio") }
-            if (dentro > 0) TextButton({ em.esegui { Emergenze.presenza(sid, "*", false) } }) { Text("Fine per tutti") }
+            Column(Modifier.weight(1f)) { Text("Presenze", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold); Muted("$dentro su ${membri.size} in servizio") }
+            if (dentro < membri.size) TextButton({ em.esegui { Emergenze.presenza(sid, "*", true) } }) { Text("Tutti dentro") }
+            else TextButton({ em.esegui { Emergenze.presenza(sid, "*", false) } }) { Text("Fine per tutti") }
         }
         membri.forEach { n ->
             val a = aperta(n); val t = totale(n)
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Dot(if (a != null) Color(0xFF16A34A) else Color(0xFFCBD5E1))
+                Dot(if (a != null) Color(0xFF16A34A) else MaterialTheme.colorScheme.outlineVariant, 10)
                 Column(Modifier.weight(1f)) {
-                    Text(n)
-                    Muted((if (a != null) "in servizio dalle ${ora(a.n("entrata") ?: 0)}" else "non in servizio") + if (t > 0) " · totale ${durata(t)}" else "")
+                    Text(n, style = MaterialTheme.typography.bodyMedium)
+                    Muted((if (a != null) "dalle ${ora(a.n("entrata") ?: 0)}" else "non in servizio") + if (t > 0) " · totale ${durata(t)}" else "")
                 }
                 if (a != null) TextButton({ em.esegui { Emergenze.presenza(sid, n, false) } }) { Text("Fine") }
-                else OutlinedButton({ em.esegui { Emergenze.presenza(sid, n, true) } }) { Text("Inizio") }
+                else TextButton({ em.esegui { Emergenze.presenza(sid, n, true) } }) { Text("Inizio") }
             }
         }
     }
@@ -248,33 +259,50 @@ internal fun Em.chiedi(tipo: String) = mostra { chiudi ->
         onOk = { t -> esegui { Emergenze.richiesta(tipo, t) } }, onChiudi = chiudi)
 }
 
-/** Cerchio colorato con icona bianca: la testata delle schede, come nella pagina web. */
+/** Icona su un cerchio tenue del suo colore: si legge bene col tema chiaro e con quello scuro. */
 @Composable
 internal fun IconaTonda(icona: ImageVector, c: Color, size: Dp = 40.dp) {
-    Box(Modifier.size(size).clip(CircleShape).background(c), contentAlignment = Alignment.Center) {
-        Icon(icona, null, Modifier.size(size * 0.55f), tint = Color.White)
+    Box(Modifier.size(size).clip(CircleShape).background(c.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+        Icon(icona, null, Modifier.size(size * 0.55f), tint = c)
     }
 }
 
-/** Scheda bianca con angoli morbidi; [bordo] la contorna, [striscia] mette la barra colorata a sinistra. */
+/** Scheda come i Panel dell'app; [evidenza] la contorna e la tinge appena (richieste, messaggi, postazione assegnata). */
 @Composable
-internal fun Scheda(fondo: Color = Color.White, bordo: Color? = null, striscia: Color? = null, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun Scheda(evidenza: Color? = null, onClick: (() -> Unit)? = null, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
     val forma = RoundedCornerShape(16.dp)
-    val colori = CardDefaults.cardColors(containerColor = fondo)
-    val b = bordo?.let { BorderStroke(2.dp, it) }
+    val base = MaterialTheme.colorScheme.surfaceContainerLow
+    val colori = CardDefaults.cardColors(containerColor = evidenza?.copy(alpha = 0.08f)?.compositeOver(base) ?: base)
+    val b = evidenza?.let { BorderStroke(1.5.dp, it.copy(alpha = 0.7f)) }
     val dentro: @Composable ColumnScope.() -> Unit = {
-        Column(
-            Modifier.fillMaxWidth().then(if (striscia != null) Modifier.drawBehind { drawRect(striscia, size = Size(6.dp.toPx(), size.height)) } else Modifier)
-                .padding(start = if (striscia != null) 22.dp else 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp), content = content,
-        )
+        Column(Modifier.fillMaxWidth().padding(padding), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
     if (onClick != null) Card(onClick, Modifier.fillMaxWidth(), shape = forma, colors = colori, border = b, content = dentro)
     else Card(Modifier.fillMaxWidth(), shape = forma, colors = colori, border = b, content = dentro)
 }
 
-/** Riquadro grigio chiaro (note, elenco squadre di una postazione). */
+/** Riquadro dentro una scheda (note, elenchi). */
 @Composable
 internal fun Riquadro(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = Color(0xFFF1F5F9)) { Column(Modifier.padding(12.dp), content = content) }
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer) { Column(Modifier.padding(12.dp), content = content) }
+}
+
+/** Testata di una scheda: icona tonda, titolo, sottotitolo e azioni a destra. */
+@Composable
+internal fun TestataScheda(icona: ImageVector, c: Color, titolo: String, sotto: String? = null, azioni: @Composable RowScope.() -> Unit = {}) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        IconaTonda(icona, c, 40.dp)
+        Column(Modifier.weight(1f)) {
+            Text(titolo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (!sotto.isNullOrEmpty()) Muted(sotto)
+        }
+        azioni()
+    }
+}
+
+/** Pulsante di chiamata tonale, uguale in tutte le schermate del gestionale. */
+@Composable
+internal fun ChiamaBtn(tel: String, descr: String, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    FilledTonalIconButton({ dial(ctx, tel) }, modifier) { Icon(Icons.Filled.Call, descr, Modifier.size(20.dp)) }
 }
