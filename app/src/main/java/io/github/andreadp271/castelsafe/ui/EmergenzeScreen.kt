@@ -1,6 +1,18 @@
 package io.github.andreadp271.castelsafe.ui
 
+import android.app.Activity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -20,13 +32,55 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
-/** Gestione emergenze nativa: accesso (COC o squadra) e quadro della situazione. */
+/** Colori della pagina web di gestione emergenze: bordeaux su fondo grigio chiaro, sempre chiari. */
+private val WebColori = lightColorScheme(
+    primary = Color(0xFF8D021F), onPrimary = Color.White, primaryContainer = Color(0xFFFCE8EC), onPrimaryContainer = Color(0xFF6B0117),
+    secondaryContainer = Color(0xFFFCE8EC), onSecondaryContainer = Color(0xFF8D021F),
+    background = Color(0xFFF1F5F9), onBackground = Color(0xFF1E293B), surface = Color.White, onSurface = Color(0xFF1E293B),
+    onSurfaceVariant = Color(0xFF64748B), outline = Color(0xFFCBD5E1), outlineVariant = Color(0xFFE2E8F0),
+    surfaceContainerLow = Color.White, surfaceContainer = Color.White, surfaceContainerHigh = Color.White,
+    error = Color(0xFFDC2626), errorContainer = Color(0xFFFEF2F2), onErrorContainer = Color(0xFF991B1B),
+    tertiaryContainer = Color(0xFFFFFBEB), onTertiaryContainer = Color(0xFF1E293B),
+)
+
+/** Gestione emergenze nativa, con lo stesso aspetto della pagina web per smartphone. */
 @Composable
 fun EmergenzeScreen(nav: Nav) {
     var entrato by remember { mutableStateOf(AppSettings.emergenzeToken.isNotEmpty()) }
-    Column(Modifier.fillMaxSize()) {
-        Bar("Gestione emergenze", "COC e squadre", onBack = nav::back)
-        if (entrato) EmergenzeStato(onEsci = { entrato = false }) else EmergenzeLogin(onEntrato = { entrato = true })
+    val scope = rememberCoroutineScope()
+    // barra di stato con icone chiare sul bordeaux, poi si ripristina lo stile dell'app
+    val view = LocalView.current
+    DisposableEffect(Unit) {
+        val ctrl = (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) }
+        val prima = ctrl?.isAppearanceLightStatusBars
+        ctrl?.isAppearanceLightStatusBars = false
+        onDispose { if (prima != null) ctrl.isAppearanceLightStatusBars = prima }
+    }
+    MaterialTheme(colorScheme = WebColori, typography = MaterialTheme.typography) {
+        Column(Modifier.fillMaxSize().background(WebColori.background)) {
+            Testata(nav::back, if (entrato) ({ scope.launch { Emergenze.logout(); entrato = false } }) else null)
+            if (entrato) EmergenzeStato(onEsci = { entrato = false }) else EmergenzeLogin(onEntrato = { entrato = true })
+        }
+    }
+}
+
+/** Barra bordeaux in alto: scudo, ritorno a CastelSafe, esci. */
+@Composable
+private fun Testata(onBack: () -> Unit, onEsci: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().background(WebColori.primary).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.Shield, null, Modifier.padding(start = 4.dp), tint = Color.White)
+        Spacer(Modifier.weight(1f))
+        Surface(onBack, shape = CircleShape, color = Color.White.copy(alpha = 0.18f), contentColor = Color.White) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(18.dp)); Text("CastelSafe", fontWeight = FontWeight.SemiBold)
+            }
+        }
+        if (onEsci != null) {
+            Spacer(Modifier.width(8.dp))
+            Surface(onEsci, shape = CircleShape, color = Color.White.copy(alpha = 0.18f), contentColor = Color.White) {
+                Icon(Icons.AutoMirrored.Filled.Logout, "Esci", Modifier.padding(8.dp).size(22.dp))
+            }
+        }
     }
 }
 
@@ -101,22 +155,29 @@ private fun EmergenzeStato(onEsci: () -> Unit) {
             val voci = if (em.coc) listOf("Squadre", "Postazioni", "COC", "Diario", "Mappa") else listOf("La squadra", "Mappa")
             val t = tab.coerceIn(0, voci.lastIndex)
             Column(Modifier.fillMaxSize()) {
-                ScrollableTabRow(t, edgePadding = 8.dp) { voci.forEachIndexed { i, v -> Tab(t == i, { tab = i }, text = { Text(v) }) } }
-                if (voci[t] == "Mappa") {
-                    MappaEm(em) { lat, lon -> modificaPostazione(em, null, lat, lon) }
-                } else {
-                    PullToRefreshBox(carico, { scope.launch { carico = true; carica(); carico = false } }, Modifier.fillMaxSize()) {
-                        LazyColumn(contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (em.coc) richiesteAperte(em)
-                            when (voci[t]) {
-                                "Squadre" -> cocSquadre(em, filtro) { filtro = it }
-                                "Postazioni" -> cocPostazioni(em) { tab = voci.lastIndex; em.avviso("Tieni premuto sulla mappa dove vuoi la postazione.") }
-                                "COC" -> cocDati(em)
-                                "Diario" -> cocDiario(em, diarioSq) { diarioSq = it }
-                                else -> squadraItems(em)
+                Box(Modifier.weight(1f)) {
+                    if (voci[t] == "Mappa") {
+                        MappaEm(em) { lat, lon -> modificaPostazione(em, null, lat, lon) }
+                    } else {
+                        PullToRefreshBox(carico, { scope.launch { carico = true; carica(); carico = false } }, Modifier.fillMaxSize()) {
+                            LazyColumn(contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (em.coc) richiesteAperte(em)
+                                when (voci[t]) {
+                                    "Squadre" -> cocSquadre(em, filtro) { filtro = it }
+                                    "Postazioni" -> cocPostazioni(em) { tab = voci.lastIndex; em.avviso("Tieni premuto sulla mappa dove vuoi la postazione.") }
+                                    "COC" -> cocDati(em)
+                                    "Diario" -> cocDiario(em, diarioSq) { diarioSq = it }
+                                    else -> squadraItems(em)
+                                }
                             }
-                            item { TextButton({ scope.launch { Emergenze.logout(); onEsci() } }, Modifier.fillMaxWidth()) { Text("Esci") } }
                         }
+                    }
+                }
+                NavigationBar(containerColor = Color.White) {
+                    voci.forEachIndexed { i, v ->
+                        NavigationBarItem(t == i, { tab = i }, { Icon(iconaTab(v), null) },
+                            label = { Text(if (v == "Postazioni") "$v (${em.postazioni.size - 1})" else if (v == "Squadre") "$v (${em.squadre.size})" else v, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                            colors = NavigationBarItemDefaults.colors(selectedIconColor = WebColori.primary, selectedTextColor = WebColori.primary, indicatorColor = WebColori.primaryContainer))
                     }
                 }
             }
@@ -124,4 +185,9 @@ private fun EmergenzeStato(onEsci: () -> Unit) {
         }
         SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
     }
+}
+
+private fun iconaTab(v: String): ImageVector = when (v) {
+    "Postazioni" -> Icons.Filled.Place; "Squadre" -> Icons.Filled.Groups; "COC" -> Icons.Filled.Phone
+    "Diario" -> Icons.Filled.Description; "Mappa" -> Icons.Filled.Map; else -> Icons.Filled.Person
 }

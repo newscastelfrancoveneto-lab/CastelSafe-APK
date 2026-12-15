@@ -1,0 +1,1 @@
+Gestione emergenze: stesso aspetto della pagina web per smartphone (barra bordeaux, schede, barra in basso).

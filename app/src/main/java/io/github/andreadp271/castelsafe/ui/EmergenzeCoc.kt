@@ -1,6 +1,9 @@
 package io.github.andreadp271.castelsafe.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -35,15 +38,19 @@ internal fun LazyListScope.richiesteAperte(em: Em) {
     items(em.richieste.filter { it.aperta() }) { r ->
         val ctx = LocalContext.current
         val sq = em.squadra(r.s("sid"))
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("${sq?.s("nome") ?: r.s("squadra")}: ${Emergenze.richiesteNomi[r.s("tipo")] ?: r.s("tipo")}", fontWeight = FontWeight.SemiBold)
-                Muted("${ora(r.n("t") ?: 0)} · ${fa(r.n("t") ?: 0)}")
-                if (r.s("testo").isNotEmpty()) Text(r.s("testo"))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ em.esegui { Emergenze.gestita(r.s("id")) } }) { Text("Presa in carico") }
-                    if (sq != null && sq.s("telefono").isNotEmpty()) OutlinedButton({ dial(ctx, sq.s("telefono")) }) { Text("Chiama capo") }
+        val rosso = Color(0xFFDC2626)
+        Scheda(Color(0xFFFEF2F2), rosso) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconaTonda(Icons.Filled.Notifications, rosso, 48.dp)
+                Column {
+                    Text("${sq?.s("nome") ?: r.s("squadra")}: ${Emergenze.richiesteNomi[r.s("tipo")] ?: r.s("tipo")}", fontWeight = FontWeight.Bold, color = Color(0xFF991B1B))
+                    Muted("${ora(r.n("t") ?: 0)} · ${fa(r.n("t") ?: 0)}")
                 }
+            }
+            if (r.s("testo").isNotEmpty()) Text(r.s("testo"))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ em.esegui { Emergenze.gestita(r.s("id")) } }) { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Presa in carico") }
+                if (sq != null && sq.s("telefono").isNotEmpty()) OutlinedButton({ dial(ctx, sq.s("telefono")) }) { Icon(Icons.Filled.Call, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Chiama capo") }
             }
         }
     }
@@ -54,8 +61,8 @@ internal fun LazyListScope.cocSquadre(em: Em, filtro: String, onFiltro: (String)
     val sq = em.squadre
     item {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ nuovaSquadra(em) }, Modifier.weight(1f)) { Text("Nuova squadra") }
-            OutlinedButton({ messaggio(em, null) }, Modifier.weight(1f)) { Text("Messaggio a tutte") }
+            Button({ nuovaSquadra(em) }, Modifier.weight(1f)) { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Nuova squadra") }
+            OutlinedButton({ messaggio(em, null) }, Modifier.weight(1f)) { Icon(Icons.Filled.ChatBubbleOutline, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Messaggio a tutte", maxLines = 1) }
         }
     }
     item {
@@ -63,15 +70,20 @@ internal fun LazyListScope.cocSquadre(em: Em, filtro: String, onFiltro: (String)
         val persone = sq.sumOf { it.strs("membri").size }
         val zitte = sq.count { it.silente() }
         Panel {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                STATI_ORDINE.forEach { k ->
-                    Column(Modifier.clickable { onFiltro(if (filtro == k) "" else k) }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(sq.count { it.s("stato").ifEmpty { "disponibile" } == k }.toString(), color = statoColore(k), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                        Text(Emergenze.statiNomi[k] ?: k, style = MaterialTheme.typography.labelSmall, fontWeight = if (filtro == k) FontWeight.Bold else FontWeight.Normal)
+            STATI_ORDINE.chunked(2).forEach { riga ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    riga.forEach { k ->
+                        Surface(Modifier.weight(1f).clickable { onFiltro(if (filtro == k) "" else k) }, shape = RoundedCornerShape(12.dp), color = Color(0xFFF1F5F9),
+                            border = if (filtro == k) androidx.compose.foundation.BorderStroke(2.dp, statoColore(k)) else null) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(sq.count { it.s("stato").ifEmpty { "disponibile" } == k }.toString(), color = statoColore(k), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineMedium)
+                                Text(Emergenze.statiNomi[k] ?: k, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                     }
                 }
             }
-            Muted("$persone persone · $inServ in servizio · ${sq.sumOf { it.strs("mezzi").size }} mezzi")
+            Text("$persone persone · $inServ in servizio · ${sq.sumOf { it.strs("mezzi").size }} mezzi", style = MaterialTheme.typography.bodyMedium)
             if (zitte > 0) TextButton({ onFiltro(if (filtro == "silenti") "" else "silenti") }) { Text("$zitte senza notizie da 30 min" + if (filtro == "silenti") " (filtro attivo)" else "") }
             if (filtro.isNotEmpty() && filtro != "silenti") TextButton({ onFiltro("") }) { Text("Mostra tutte") }
         }
@@ -105,16 +117,18 @@ private fun SquadraCard(em: Em, s: JsonObject) {
     val p = em.postazione(s.s("postazione_id"))
     val visto = em.st.obj("visto")?.get(s.s("id"))?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() }
     val inLinea = visto != null && adesso() - visto < 20
-    Panel(onClick = { aperta = !aperta }) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Dot(statoColore(s.s("stato").ifEmpty { "disponibile" }), 16)
+    Scheda(onClick = { aperta = !aperta }) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.padding(top = 6.dp)) { Dot(statoColore(s.s("stato").ifEmpty { "disponibile" }), 16) }
             Column(Modifier.weight(1f)) {
-                Text(s.s("nome"), fontWeight = FontWeight.SemiBold)
+                Text(s.s("nome"), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                 Muted("${Emergenze.statiNomi[s.s("stato")] ?: "—"} · ${p?.s("nome") ?: "senza postazione"}")
-                if (s.s("posizione").isNotEmpty()) Muted("Ora: ${s.s("posizione")}")
+                if (s.s("posizione").isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Place, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(4.dp)); Text(s.s("posizione"), style = MaterialTheme.typography.bodyMedium) }
                 s.n("aggiornata")?.let { Muted("aggiornata ${fa(it)}" + if (inLinea) " · in linea" else "") }
+                Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFF1F5F9)) { Text(s.s("codice"), Modifier.padding(horizontal = 8.dp, vertical = 2.dp), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = androidx.compose.ui.unit.TextUnit(2f, androidx.compose.ui.unit.TextUnitType.Sp)) }
             }
-            Etichetta(s.s("codice"), MaterialTheme.colorScheme.primary)
+            if (s.s("telefono").isNotEmpty()) OutlinedIconButton({ dial(ctx, s.s("telefono")) }) { Icon(Icons.Filled.Call, "Chiama il capo di ${s.s("nome")}") }
+            Icon(if (aperta) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, Modifier.padding(top = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (aperta) {
             Spacer(Modifier.height(8.dp))
@@ -126,9 +140,9 @@ private fun SquadraCard(em: Em, s: JsonObject) {
             PresenzeBox(em, s)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton({ em.cambiaStato(s) }, Modifier.weight(1f)) { Text("Stato") }
-                FilledTonalButton({ em.cambiaPostazione(s) }, Modifier.weight(1f)) { Text("Postazione") }
-                FilledTonalButton({ messaggio(em, s) }, Modifier.weight(1f)) { Text("Messaggio") }
+                OutlinedButton({ em.cambiaStato(s) }, Modifier.weight(1f)) { Text("Stato") }
+                OutlinedButton({ em.cambiaPostazione(s) }, Modifier.weight(1f)) { Text("Postazione") }
+                OutlinedButton({ messaggio(em, s) }, Modifier.weight(1f)) { Text("Messaggio") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (s.s("telefono").isNotEmpty()) TextButton({ dial(ctx, s.s("telefono")) }) { Text("Chiama capo") }
@@ -206,22 +220,34 @@ private fun nuovaSquadra(em: Em) = em.mostra { chiudi ->
 // ---------------------------------------------------------------- postazioni
 internal fun LazyListScope.cocPostazioni(em: Em, vaiAllaMappa: () -> Unit) {
     item {
-        Button(vaiAllaMappa, Modifier.fillMaxWidth()) { Text("Aggiungi postazione (sulla mappa)") }
+        Button(vaiAllaMappa) { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Aggiungi postazione") }
     }
     items(em.postazioni, key = { it.s("id") }) { p ->
         val dentro = em.squadre.filter { (it.s("postazione_id")) == p.s("id") }
         val coc = p.s("id") == "coc"
-        Panel {
+        val ctx = LocalContext.current
+        Scheda(striscia = colore(p.s("colore"))) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Dot(colore(p.s("colore")), 16)
+                IconaTonda(Icons.Filled.Place, colore(p.s("colore")), 48.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(p.s("nome"), fontWeight = FontWeight.SemiBold)
+                    Text(p.s("nome"), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                     Muted((if (coc) "Sede COC · " else "") + if (dentro.isEmpty()) "nessuna squadra" else "${dentro.size} squadre · ${dentro.sumOf { it.strs("membri").size }} persone")
-                    if (p.s("note").isNotEmpty()) Muted(p.s("note"))
                 }
-                if (!coc) IconButton({ modificaPostazione(em, p) }) { Icon(Icons.Default.Edit, "Modifica ${p.s("nome")}") }
+                if (!coc) IconButton({ modificaPostazione(em, p) }) { Icon(Icons.Default.Edit, "Modifica ${p.s("nome")}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            if (dentro.isNotEmpty()) Muted(dentro.joinToString(", ") { it.s("nome") })
+            if (p.s("note").isNotEmpty()) Muted(p.s("note"))
+            dentro.forEach { s ->
+                Riquadro {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(s.s("nome"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        Muted("${s.strs("membri").size}"); Dot(statoColore(s.s("stato").ifEmpty { "disponibile" }))
+                        IconButton({ em.cambiaPostazione(s) }, Modifier.size(32.dp)) { Icon(Icons.Outlined.Place, "Cambia postazione di ${s.s("nome")}", Modifier.size(20.dp)) }
+                        if (s.s("telefono").isNotEmpty()) IconButton({ dial(ctx, s.s("telefono")) }, Modifier.size(32.dp)) { Icon(Icons.Filled.Call, "Chiama ${s.s("nome")}", Modifier.size(20.dp)) }
+                    }
+                }
+            }
+            val lat = p.d("lat"); val lon = p.d("lon")
+            if (lat != null && lon != null) OutlinedButton({ navigateTo(ctx, lat, lon, p.s("nome")) }) { Icon(Icons.Filled.Navigation, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Naviga") }
         }
     }
     val senza = em.squadre.filter { it.s("postazione_id").isEmpty() }
@@ -293,7 +319,10 @@ internal fun LazyListScope.cocDati(em: Em) {
     CAMPI_COC.forEach { (titolo, campi) ->
         item {
             Panel {
-                Text(titolo, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    IconaTonda(when (titolo) { "Sede" -> Icons.Filled.Home; "Responsabile COC" -> Icons.Filled.Person; else -> Icons.Filled.Sensors }, Color(when (titolo) { "Sede" -> 0xFFFF6600; "Responsabile COC" -> 0xFF334155; else -> 0xFF0E8A8A }), 40.dp)
+                    Text(titolo, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                }
                 campi.forEach { (k, l) -> RigaCampo(l, if (k.startsWith("sede_l")) c.d(k)?.toString().orEmpty() else c.s(k)) { modificaDatoCoc(em, k, l) } }
             }
         }

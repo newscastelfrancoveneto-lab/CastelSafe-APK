@@ -10,7 +10,13 @@ import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,13 +43,13 @@ internal fun LazyListScope.squadraItems(em: Em) {
 
     // messaggi nuovi dal COC
     items(em.messaggi.filter { it["letto"] == null || it["letto"] is JsonNull }) { m ->
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Messaggio dal COC", fontWeight = FontWeight.SemiBold)
-                Muted(ora(m.n("t") ?: 0) + if (m.s("a").isEmpty()) " · a tutte le squadre" else "")
-                Text(m.s("testo"))
-                Button({ em.esegui { Emergenze.letto(m.s("id")) } }, Modifier.fillMaxWidth()) { Text("Ricevuto") }
+        Scheda(Color(0xFFFFFBEB), Color(0xFFF59E0B)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconaTonda(Icons.Filled.ChatBubbleOutline, Color(0xFFF59E0B), 48.dp)
+                Column { Text("Messaggio dal COC", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium); Muted(ora(m.n("t") ?: 0) + if (m.s("a").isEmpty()) " · a tutte le squadre" else "") }
             }
+            Text(m.s("testo"), style = MaterialTheme.typography.bodyLarge)
+            Button({ em.esegui { Emergenze.letto(m.s("id")) } }, Modifier.fillMaxWidth().height(48.dp)) { Icon(Icons.Filled.Check, null); Spacer(Modifier.width(8.dp)); Text("Ricevuto", fontWeight = FontWeight.SemiBold) }
         }
     }
 
@@ -52,7 +58,7 @@ internal fun LazyListScope.squadraItems(em: Em) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Dot(statoColore(s.s("stato")), 16)
                 Column(Modifier.weight(1f)) { Muted("Stato della squadra"); Text(Emergenze.statiNomi[s.s("stato")] ?: s.s("stato"), fontWeight = FontWeight.SemiBold) }
-                FilledTonalButton({ em.cambiaStato(s) }) { Text("Cambia stato") }
+                Button({ em.cambiaStato(s) }) { Text("Cambia stato", fontWeight = FontWeight.SemiBold) }
             }
         }
     }
@@ -60,29 +66,36 @@ internal fun LazyListScope.squadraItems(em: Em) {
     item { SectionTitle("La tua postazione assegnata") }
     item {
         val ctx = LocalContext.current
-        Panel {
-            if (mia == null) {
-                Text("Nessuna postazione assegnata", fontWeight = FontWeight.SemiBold)
-                Muted("Attendi indicazioni o chiama la sala operativa.")
-            } else {
-                Text(mia.s("nome"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
-                if (mia.s("note").isNotEmpty()) Muted(mia.s("note"))
-                val altre = (em.squadre + em.st.list("altre")).filter { it.s("postazione_id") == mia.s("id") && it.s("id") != sid }
-                if (altre.isNotEmpty()) Muted("Con voi: " + altre.joinToString(", ") { it.s("nome") })
-                val lat = mia.d("lat"); val lon = mia.d("lon")
-                if (lat != null && lon != null) Button({ navigateTo(ctx, lat, lon, mia.s("nome")) }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Naviga fin qui") }
+        if (mia == null) Scheda {
+            Text("Nessuna postazione assegnata", fontWeight = FontWeight.Bold)
+            Muted("Attendi indicazioni o chiama la sala operativa.")
+            Button({ em.cambiaPostazione(s) }, Modifier.fillMaxWidth().height(48.dp)) { Icon(Icons.Filled.Place, null); Spacer(Modifier.width(8.dp)); Text("Scegli la postazione") }
+        } else Scheda(bordo = colore(mia.s("colore"))) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconaTonda(Icons.Filled.Place, colore(mia.s("colore")), 52.dp)
+                Column { Text(mia.s("nome"), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); if (mia.s("id") == "coc") Muted("Sede COC") }
             }
-            OutlinedButton({ em.cambiaPostazione(s) }, Modifier.fillMaxWidth()) { Text(if (mia == null) "Scegli la postazione" else "Cambia postazione") }
+            if (mia.s("note").isNotEmpty()) Riquadro { Text(mia.s("note")) }
+            val lat = mia.d("lat"); val lon = mia.d("lon")
+            if (lat != null && lon != null) Button({ navigateTo(ctx, lat, lon, mia.s("nome")) }, Modifier.fillMaxWidth().height(48.dp)) { Icon(Icons.Filled.Navigation, null); Spacer(Modifier.width(8.dp)); Text("Naviga", fontWeight = FontWeight.SemiBold) }
+            OutlinedButton({ em.cambiaPostazione(s) }) { Icon(Icons.Filled.Place, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Cambia postazione") }
+            val altre = (em.squadre + em.st.list("altre")).filter { it.s("postazione_id") == mia.s("id") && it.s("id") != sid }
+            if (altre.isNotEmpty()) Muted("Con voi: " + altre.joinToString(", ") { it.s("nome") })
         }
     }
 
     item { SectionTitle("Dove siete adesso") }
     item {
         Panel {
-            RigaCampo("Posizione attuale (la vede il COC)", s.s("posizione")) { em.modificaCampo(s, "posizione") }
-            if (mia != null && s.s("posizione") != "In postazione")
-                OutlinedButton({ em.esegui { Emergenze.miaSquadra("posizione" to "In postazione") } }, Modifier.fillMaxWidth()) { Text("Siamo in postazione") }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Outlined.Place, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f)) { Muted("Posizione attuale (la vede il COC)"); Text(s.s("posizione").ifEmpty { "non indicata" }, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) }
+                Button({ em.modificaCampo(s, "posizione") }) { Icon(Icons.Filled.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if (s.s("posizione").isEmpty()) "Indica" else "Cambia") }
+            }
         }
+    }
+    if (mia != null && s.s("posizione") != "In postazione") item {
+        OutlinedButton({ em.esegui { Emergenze.miaSquadra("posizione" to "In postazione") } }) { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Siamo in postazione") }
     }
     item { GpsCard(em, s) }
 
@@ -90,8 +103,13 @@ internal fun LazyListScope.squadraItems(em: Em) {
     item {
         Panel {
             RICH_ORDINE.chunked(2).forEach { riga ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    riga.forEach { k -> FilledTonalButton({ em.chiedi(k) }, Modifier.weight(1f)) { Text(Emergenze.richiesteNomi[k] ?: k, maxLines = 2) } }
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    riga.forEach { k ->
+                        OutlinedButton({ em.chiedi(k) }, Modifier.weight(1f).heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp), border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
+                            Icon(iconaRich(k), null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(Emergenze.richiesteNomi[k]?.replace("Messaggio", "Altro messaggio") ?: k, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                        }
+                    }
                     if (riga.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
@@ -127,28 +145,41 @@ internal fun LazyListScope.squadraItems(em: Em) {
     }
 }
 
-/** Telefono, radio, responsabile, numeri utili e note del COC, con chiamata diretta. */
+internal fun iconaRich(k: String): ImageVector = when (k) {
+    "rinforzi" -> Icons.Filled.Person; "materiale" -> Icons.Filled.Build; "sanitario" -> Icons.Filled.MedicalServices
+    "rientro" -> Icons.Filled.Home; else -> Icons.Filled.ChatBubbleOutline
+}
+
+/** Sala operativa, responsabile, numeri utili e note del COC, con chiamata diretta. */
 @Composable
 internal fun ContattiCoc(em: Em) {
     val c = em.dati
     val ctx = LocalContext.current
-    Panel {
-        if (c.s("note").isNotEmpty()) { Text(c.s("note")); Spacer(Modifier.height(8.dp)) }
-        val ref = c.s("gestore")
-        if (c.s("telefono").isNotEmpty())
-            Button({ dial(ctx, c.s("telefono")) }, Modifier.fillMaxWidth()) { Text("Chiama la sala operativa · ${c.s("telefono")}") }
-        if (ref.isNotEmpty()) Muted("Referente: $ref")
-        if (c.s("radio").isNotEmpty()) Muted("Radio: ${c.s("radio")}")
-        if (c.s("capo_nome").isNotEmpty() || c.s("capo_telefono").isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Text(c.s("capo_nome").ifEmpty { "Responsabile COC" }, fontWeight = FontWeight.SemiBold)
-            Muted(c.s("capo_ruolo"))
-            if (c.s("capo_telefono").isNotEmpty()) TextButton({ dial(ctx, c.s("capo_telefono")) }) { Text(c.s("capo_telefono")) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (c.s("note").isNotEmpty()) Panel { Text("Note per le squadre", fontWeight = FontWeight.Bold); Text(c.s("note")) }
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconaTonda(Icons.Filled.Sensors, Color(0xFF0E8A8A), 48.dp)
+                Column { Text("Sala operativa", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium); Muted(if (c.s("gestore").isNotEmpty()) "Referente: ${c.s("gestore")}" else "Referente non indicato") }
+            }
+            RigaCampo("Telefono", c.s("telefono")); RigaCampo("Radio", c.s("radio"))
+            if (c.s("telefono").isNotEmpty()) Button({ dial(ctx, c.s("telefono")) }, Modifier.fillMaxWidth().height(48.dp)) { Icon(Icons.Filled.Call, null); Spacer(Modifier.width(8.dp)); Text("Chiama la sala operativa", fontWeight = FontWeight.SemiBold) }
         }
-        c.list("contatti").forEach { k ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text(k.s("nome").ifEmpty { "Numero" }); Muted(k.s("telefono")) }
-                TextButton({ dial(ctx, k.s("telefono")) }) { Text("Chiama") }
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconaTonda(Icons.Filled.Person, Color(0xFF334155), 48.dp)
+                Column { Text(c.s("capo_nome").ifEmpty { "Responsabile non indicato" }, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium); Muted(c.s("capo_ruolo").ifEmpty { "Responsabile COC" }) }
+            }
+            if (c.s("capo_telefono").isNotEmpty()) { RigaCampo("Telefono", c.s("capo_telefono")); OutlinedButton({ dial(ctx, c.s("capo_telefono")) }) { Icon(Icons.Filled.Call, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Chiama") } }
+            if (c.s("capo_email").isNotEmpty()) RigaCampo("Email", c.s("capo_email"))
+        }
+        if (c.list("contatti").isNotEmpty()) Panel {
+            Text("Numeri utili", fontWeight = FontWeight.Bold)
+            c.list("contatti").forEach { k ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(k.s("nome").ifEmpty { "Numero" }, fontWeight = FontWeight.SemiBold); Muted(k.s("telefono")) }
+                    OutlinedIconButton({ dial(ctx, k.s("telefono")) }) { Icon(Icons.Filled.Call, "Chiama ${k.s("nome")}") }
+                }
             }
         }
     }

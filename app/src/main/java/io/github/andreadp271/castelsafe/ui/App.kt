@@ -119,7 +119,7 @@ fun App(pendingRoute: String?, onRouteHandled: () -> Unit) {
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            NavigationBar {
+            if (entry?.destination?.route != "emergenze") NavigationBar {
                 tabs.forEach { t ->
                     NavigationBarItem(
                         selected = current == t.route,

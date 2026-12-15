@@ -1,6 +1,12 @@
 package io.github.andreadp271.castelsafe.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -230,7 +236,7 @@ internal fun PresenzeBox(em: Em, s: JsonObject) {
                     Muted((if (a != null) "in servizio dalle ${ora(a.n("entrata") ?: 0)}" else "non in servizio") + if (t > 0) " · totale ${durata(t)}" else "")
                 }
                 if (a != null) TextButton({ em.esegui { Emergenze.presenza(sid, n, false) } }) { Text("Fine") }
-                else FilledTonalButton({ em.esegui { Emergenze.presenza(sid, n, true) } }) { Text("Inizio") }
+                else OutlinedButton({ em.esegui { Emergenze.presenza(sid, n, true) } }) { Text("Inizio") }
             }
         }
     }
@@ -240,4 +246,35 @@ internal fun PresenzeBox(em: Em, s: JsonObject) {
 internal fun Em.chiedi(tipo: String) = mostra { chiudi ->
     CampoDialog(Emergenze.richiesteNomi[tipo] ?: tipo, "Aggiungi un dettaglio, se serve (facoltativo).", multiriga = true, ok = "Invia al COC",
         onOk = { t -> esegui { Emergenze.richiesta(tipo, t) } }, onChiudi = chiudi)
+}
+
+/** Cerchio colorato con icona bianca: la testata delle schede, come nella pagina web. */
+@Composable
+internal fun IconaTonda(icona: ImageVector, c: Color, size: Dp = 40.dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(c), contentAlignment = Alignment.Center) {
+        Icon(icona, null, Modifier.size(size * 0.55f), tint = Color.White)
+    }
+}
+
+/** Scheda bianca con angoli morbidi; [bordo] la contorna, [striscia] mette la barra colorata a sinistra. */
+@Composable
+internal fun Scheda(fondo: Color = Color.White, bordo: Color? = null, striscia: Color? = null, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val forma = RoundedCornerShape(16.dp)
+    val colori = CardDefaults.cardColors(containerColor = fondo)
+    val b = bordo?.let { BorderStroke(2.dp, it) }
+    val dentro: @Composable ColumnScope.() -> Unit = {
+        Column(
+            Modifier.fillMaxWidth().then(if (striscia != null) Modifier.drawBehind { drawRect(striscia, size = Size(6.dp.toPx(), size.height)) } else Modifier)
+                .padding(start = if (striscia != null) 22.dp else 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp), content = content,
+        )
+    }
+    if (onClick != null) Card(onClick, Modifier.fillMaxWidth(), shape = forma, colors = colori, border = b, content = dentro)
+    else Card(Modifier.fillMaxWidth(), shape = forma, colors = colori, border = b, content = dentro)
+}
+
+/** Riquadro grigio chiaro (note, elenco squadre di una postazione). */
+@Composable
+internal fun Riquadro(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = Color(0xFFF1F5F9)) { Column(Modifier.padding(12.dp), content = content) }
 }
