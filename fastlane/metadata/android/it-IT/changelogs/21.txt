@@ -1,0 +1,1 @@
+Gestione emergenze dentro l'app: accesso come COC o squadra, quadro di squadre, richieste e messaggi, e import della scheda di accreditamento della Regione (PDF) per compilare la squadra.
