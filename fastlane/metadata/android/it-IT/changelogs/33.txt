@@ -1,0 +1,1 @@
+Mappa: nel menu dei livelli si può scegliere lo sfondo, mappa stradale o satellite.

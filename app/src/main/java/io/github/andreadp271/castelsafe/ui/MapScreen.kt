@@ -38,6 +38,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -101,6 +102,8 @@ object MapFocus {
     val layers = MutableStateFlow(Layer.entries.toSet())
     /** Radar precipitazioni attivo (si accende anche dal meteo). */
     val radar = MutableStateFlow(false)
+    /** Sfondo satellitare al posto della mappa stradale. */
+    val sat = MutableStateFlow(false)
     /** L'impostazione "Radar all'apertura" si applica una volta per sessione. */
     var radarDefaultApplied = false
 
@@ -153,6 +156,7 @@ fun MapScreen(nav: Nav) {
     val layers by MapFocus.layers.collectAsState()
     val target by MapFocus.target.collectAsState()
     val radarOn by MapFocus.radar.collectAsState()
+    val sat by MapFocus.sat.collectAsState()
     val popup by popupState.collectAsState()
     var menuOpen by remember { mutableStateOf(false) }
     val density = ctx.resources.displayMetrics.density
@@ -205,6 +209,8 @@ fun MapScreen(nav: Nav) {
             map.onPause() // la vista resta in memoria per il prossimo ritorno alla scheda
         }
     }
+
+    LaunchedEffect(sat) { map.setTileSource(if (sat) SATELLITE else TileSourceFactory.MAPNIK) }
 
     LaunchedEffect(target) {
         target?.let {
@@ -326,7 +332,7 @@ fun MapScreen(nav: Nav) {
 
         // attribuzione: anche lei prima dei pulsanti, se no copre il fondo del menu livelli (interruttore radar) sui telefoni bassi
         Text(
-            if (radarOn) "© OpenStreetMap contributors · Radar-DPC (CC BY-SA)" else "© OpenStreetMap contributors",
+            "© OpenStreetMap contributors" + (if (sat) " · Immagini © Esri" else "") + (if (radarOn) " · Radar-DPC (CC BY-SA)" else ""),
             Modifier.align(Alignment.BottomEnd).background(Color.White.copy(alpha = 0.8f)).clickable { openUrl(ctx, "https://www.openstreetmap.org/copyright") }.padding(horizontal = 5.dp, vertical = 1.dp),
             fontSize = 10.sp, color = Color(0xFF0078A8),
         )
@@ -356,7 +362,7 @@ fun MapScreen(nav: Nav) {
                 if (s != null) WeatherIcon(meteoCategory(s.cielo, s.precipitazioni).nightAware(), 30.dp, s.probInt())
                 else Icon(painterResource(R.drawable.ic_tab_sensori), "Meteo")
             }
-            if (menuOpen) LayerMenu(layers, radarOn) { menuOpen = false }
+            if (menuOpen) LayerMenu(layers, radarOn, sat) { menuOpen = false }
         }
 
         // errori OSM
@@ -379,12 +385,19 @@ private fun MapButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun LayerMenu(layers: Set<Layer>, radarOn: Boolean, onClose: () -> Unit) {
+private fun LayerMenu(layers: Set<Layer>, radarOn: Boolean, sat: Boolean, onClose: () -> Unit) {
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 8.dp, modifier = Modifier.width(250.dp)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Livelli mappa", Modifier.weight(1f), fontWeight = FontWeight.Bold)
                 IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Chiudi") }
+            }
+            Text("SFONDO", Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp), style = MaterialTheme.typography.labelSmall, letterSpacing = 0.6.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+            listOf(false to "Mappa", true to "Satellite").forEach { (s, label) ->
+                Row(Modifier.fillMaxWidth().clickable { MapFocus.sat.value = s }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(sat == s, { MapFocus.sat.value = s })
+                    Text(label, style = MaterialTheme.typography.bodyMedium)
+                }
             }
             var section = ""
             Layer.entries.forEach { l ->
