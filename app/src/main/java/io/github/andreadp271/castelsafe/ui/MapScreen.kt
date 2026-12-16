@@ -103,7 +103,7 @@ object MapFocus {
     /** Radar precipitazioni attivo (si accende anche dal meteo). */
     val radar = MutableStateFlow(false)
     /** Sfondo satellitare al posto della mappa stradale. */
-    val sat = MutableStateFlow(false)
+    val sat = MutableStateFlow(io.github.andreadp271.castelsafe.data.AppSettings.mapSat)
     /** L'impostazione "Radar all'apertura" si applica una volta per sessione. */
     var radarDefaultApplied = false
 
@@ -210,7 +210,10 @@ fun MapScreen(nav: Nav) {
         }
     }
 
-    LaunchedEffect(sat) { map.setTileSource(if (sat) SATELLITE else TileSourceFactory.MAPNIK) }
+    LaunchedEffect(sat) {
+        map.setTileSource(if (sat) SATELLITE else TileSourceFactory.MAPNIK)
+        io.github.andreadp271.castelsafe.data.AppSettings.mapSat = sat
+    }
 
     LaunchedEffect(target) {
         target?.let {

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -165,7 +164,7 @@ private fun pinRotta(ctx: android.content.Context, gradi: Float, n: Int): Bitmap
 @Composable
 internal fun MappaEm(em: Em, onNuova: (Double, Double) -> Unit) {
     val ctx = LocalContext.current
-    var sat by rememberSaveable { mutableStateOf(false) }
+    var sat by remember { mutableStateOf(io.github.andreadp271.castelsafe.data.AppSettings.emSat) }
     var inquadrata by remember { mutableStateOf(false) }
     val map = remember { MapView(ctx).apply { setMultiTouchControls(true); zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER); controller.setZoom(14.0) } }
     DisposableEffect(Unit) { map.onResume(); onDispose { map.onPause(); map.onDetach() } }
@@ -244,7 +243,7 @@ internal fun MappaEm(em: Em, onNuova: (Double, Double) -> Unit) {
 
         // vista mappa / satellite, come il pulsante dei livelli della mappa principale
         Surface(
-            { sat = !sat }, Modifier.align(Alignment.TopEnd).padding(12.dp), shape = RoundedCornerShape(12.dp),
+            { sat = !sat; io.github.andreadp271.castelsafe.data.AppSettings.emSat = sat }, Modifier.align(Alignment.TopEnd).padding(12.dp), shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLowest, contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 4.dp,
         ) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

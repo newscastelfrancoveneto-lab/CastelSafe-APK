@@ -50,6 +50,16 @@ object AppSettings {
         get() = prefs.getBoolean("radar_at_start", false)
         set(v) = prefs.edit().putBoolean("radar_at_start", v).apply()
 
+    /** Sfondo satellitare della mappa, ricordato tra un avvio e l'altro. */
+    var mapSat: Boolean
+        get() = prefs.getBoolean("map_sat", false)
+        set(v) = prefs.edit().putBoolean("map_sat", v).apply()
+
+    /** Sfondo satellitare della mappa del gestionale emergenze (a parte, come nel web). */
+    var emSat: Boolean
+        get() = prefs.getBoolean("em_sat", false)
+        set(v) = prefs.edit().putBoolean("em_sat", v).apply()
+
     /** Statistiche anonime d'uso (stesso sistema della PWA). */
     var analytics: Boolean
         get() = prefs.getBoolean("analytics", true)
