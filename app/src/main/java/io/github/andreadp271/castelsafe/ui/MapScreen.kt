@@ -1,5 +1,6 @@
 package io.github.andreadp271.castelsafe.ui
 
+import io.github.andreadp271.castelsafe.data.Api
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -14,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +46,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -104,7 +108,9 @@ object MapFocus {
     /** Radar precipitazioni attivo (si accende anche dal meteo). */
     val radar = MutableStateFlow(false)
     /** Sfondo satellitare al posto della mappa stradale. */
-    val sat = MutableStateFlow(io.github.andreadp271.castelsafe.data.AppSettings.mapSat)
+    val base = MutableStateFlow(io.github.andreadp271.castelsafe.data.AppSettings.mapBase)
+    /** Corso d'acqua (indice in Repo.corsiAcqua) di cui si mostra cosa c'è a monte e a valle. */
+    val flusso = MutableStateFlow<Int?>(null)
     /** L'impostazione "Radar all'apertura" si applica una volta per sessione. */
     var radarDefaultApplied = false
 
@@ -136,7 +142,7 @@ private sealed interface Popup {
     data class Area(val a: AreaPC) : Popup
     data object SedePC : Popup
     data class Avviso(val c: Chiusura) : Popup
-    data class Corso(val testo: String) : Popup
+    data class Corso(val testo: String, val i: Int? = null) : Popup
 }
 
 private val waterwayStyle = mapOf(
@@ -157,7 +163,8 @@ fun MapScreen(nav: Nav) {
     val layers by MapFocus.layers.collectAsState()
     val target by MapFocus.target.collectAsState()
     val radarOn by MapFocus.radar.collectAsState()
-    val sat by MapFocus.sat.collectAsState()
+    val base by MapFocus.base.collectAsState()
+    val flusso by MapFocus.flusso.collectAsState()
     val popup by popupState.collectAsState()
     var menuOpen by remember { mutableStateOf(false) }
     val density = ctx.resources.displayMetrics.density
@@ -211,9 +218,10 @@ fun MapScreen(nav: Nav) {
         }
     }
 
-    LaunchedEffect(sat) {
-        map.setTileSource(if (sat) SATELLITE else TileSourceFactory.MAPNIK)
-        io.github.andreadp271.castelsafe.data.AppSettings.mapSat = sat
+    LaunchedEffect(base) {
+        map.sfondo(base)
+        io.github.andreadp271.castelsafe.data.AppSettings.mapBase = base
+        if (base == "mista") { Repo.loadNomi(); map.invalidate() }
     }
 
     LaunchedEffect(target) {
@@ -224,8 +232,8 @@ fun MapScreen(nav: Nav) {
     }
 
     // Livelli: ricostruiti quando cambiano dati o filtri (ordine di disegno come la PWA)
-    LaunchedEffect(aree.data, chiusure.data, corsi.data, confine.data, layers, radarOn) {
-        val key = listOf(aree.data, chiusure.data, corsi.data, confine.data, layers, radarOn)
+    LaunchedEffect(aree.data, chiusure.data, corsi.data, confine.data, layers, radarOn, flusso) {
+        val key = listOf(aree.data, chiusure.data, corsi.data, confine.data, layers, radarOn, flusso)
         if (MapFocus.builtFrom == key) return@LaunchedEffect
         MapFocus.builtFrom = key
         val keep = map.overlays.filterIsInstance<MyLocationNewOverlay>()
@@ -240,13 +248,37 @@ fun MapScreen(nav: Nav) {
             }
         }
         if (radarOn) map.overlays += radarOverlay
-        if (Layer.CORSI in layers) corsi.data?.filter { it.linea.size > 1 }?.forEach { c ->
+        if (Layer.CORSI in layers) corsi.data?.withIndex()?.filter { it.value.linea.size > 1 && it.value.tipo != Api.ACQUA }?.forEach { (i, c) ->
             val (color, w) = waterwayStyle[c.tipo] ?: (0xFF0EA5E9.toInt() to 2f)
             map.overlays += Polyline(map).apply {
                 setPoints(c.linea.map { GeoPoint(it.first, it.second) })
                 outlinePaint.color = color; outlinePaint.alpha = 205; outlinePaint.strokeWidth = w * density
                 outlinePaint.strokeCap = Paint.Cap.ROUND
-                setOnClickListener { _, _, _ -> popupState.value = Popup.Corso(c.nome ?: waterwayLabel[c.tipo] ?: "Corso d'acqua"); true }
+                if (c.sotto) { outlinePaint.strokeCap = Paint.Cap.BUTT; outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(6 * density, 2 * density), 0f) } // interrato o sotto un ponte: tratti lunghi, spazi corti
+                setOnClickListener { _, _, _ -> popupState.value = Popup.Corso(c.nome ?: waterwayLabel[c.tipo] ?: "Corso d'acqua", i); true }
+            }
+        }
+        // monte (verde) e valle (magenta) del corso scelto, sopra gli altri; nero il tratto toccato
+        // stessi indici di corsi.data: chiuse e aree d'acqua restano vuote, le aree vanno a parte
+        val linee = corsi.data?.map { if (it.linea.size > 1 && it.tipo != Api.ACQUA) it.linea else emptyList() }
+        if (Layer.CORSI in layers && linee != null && flusso != null && flusso!! < linee.size && linee[flusso!!].isNotEmpty()) {
+            val areeAcqua = corsi.data!!.filter { it.tipo == Api.ACQUA }.map { it.linea }
+            val (monte, valle, areeMonte, areeValle) = Api.flussoAcqua(linee, flusso!!, areeAcqua)
+            (areeMonte - areeValle).map { it to 0xFF16A34A.toInt() }.plus(areeValle.map { it to 0xFFDB2777.toInt() }).forEach { (n, col) ->
+                map.overlays += Polygon(map).apply {
+                    points = areeAcqua[n].map { GeoPoint(it.first, it.second) }
+                    outlinePaint.color = col; outlinePaint.strokeWidth = 2f * density; fillPaint.color = (col and 0x00FFFFFF) or 0x40000000
+                    setOnClickListener { _, _, _ -> false }
+                }
+            }
+            val tratti = monte.map { (j, q) -> linee[j].take(q + 1) to 0xFF16A34A.toInt() } +
+                valle.map { (j, q) -> linee[j].drop(q) to 0xFFDB2777.toInt() } + (linee[flusso!!] to 0xFF111827.toInt())
+            tratti.forEach { (punti, col) ->
+                map.overlays += Polyline(map).apply {
+                    setPoints(punti.map { GeoPoint(it.first, it.second) })
+                    outlinePaint.color = col; outlinePaint.strokeWidth = 5f * density; outlinePaint.strokeCap = Paint.Cap.ROUND
+                    setOnClickListener { _, _, _ -> false }
+                }
             }
         }
         aree.data?.forEach { a ->
@@ -294,6 +326,7 @@ fun MapScreen(nav: Nav) {
         Stations.all.forEach { st ->
             map.overlays += marker(map, st.lat, st.lon, arpavIcon(ctx)) { nav.go("stazione/${st.id}") } // "indietro" torna alla mappa
         }
+        map.sfondo(MapFocus.base.value) // i nomi della mista sopra i livelli
         map.overlays.addAll(keep)
         map.invalidate()
     }
@@ -345,7 +378,7 @@ fun MapScreen(nav: Nav) {
 
         // attribuzione: anche lei prima dei pulsanti, se no copre il fondo del menu livelli (interruttore radar) sui telefoni bassi
         Text(
-            "© OpenStreetMap contributors" + (if (sat) " · Immagini © Esri" else "") + (if (radarOn) " · Radar-DPC (CC BY-SA)" else ""),
+            "© OpenStreetMap contributors" + (if (base != "stradale") " · Immagini © Esri" else "") + (if (radarOn) " · Radar-DPC (CC BY-SA)" else ""),
             Modifier.align(Alignment.BottomEnd).background(Color.White.copy(alpha = 0.8f)).clickable { openUrl(ctx, "https://www.openstreetmap.org/copyright") }.padding(horizontal = 5.dp, vertical = 1.dp),
             fontSize = 10.sp, color = Color(0xFF0078A8),
         )
@@ -375,7 +408,7 @@ fun MapScreen(nav: Nav) {
                 if (s != null) WeatherIcon(meteoCategory(s.cielo, s.precipitazioni).nightAware(), 30.dp, s.probInt())
                 else Icon(painterResource(R.drawable.ic_tab_sensori), "Meteo")
             }
-            if (menuOpen) LayerMenu(layers, radarOn, sat) { menuOpen = false }
+            if (menuOpen) LayerMenu(layers, radarOn, base) { menuOpen = false }
         }
 
         // errori OSM
@@ -387,6 +420,22 @@ fun MapScreen(nav: Nav) {
 
 
         popup?.let { p -> PopupCard(p, Modifier.align(Alignment.BottomCenter)) { popupState.value = null } }
+        // legenda di monte/valle: barretta in basso, così non copre il percorso come il popup
+        val corsoFlusso = flusso?.let { corsi.data?.getOrNull(it) }
+        if (popup == null && corsoFlusso != null && Layer.CORSI in layers) Surface(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 6.dp,
+        ) {
+            Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(corsoFlusso.nome ?: waterwayLabel[corsoFlusso.tipo] ?: "Corso d'acqua", Modifier.weight(1f, fill = false),
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                listOf(Color(0xFF16A34A) to "monte", Color(0xFFDB2777) to "valle").forEach { (c, t) ->
+                    Box(Modifier.padding(start = 12.dp).size(14.dp, 4.dp).background(c, RoundedCornerShape(2.dp)))
+                    Text(t, Modifier.padding(start = 5.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { MapFocus.flusso.value = null }, Modifier.size(36.dp)) { Icon(Icons.Filled.Close, "Nascondi monte e valle", Modifier.size(18.dp)) }
+            }
+        }
     }
 }
 
@@ -398,7 +447,7 @@ private fun MapButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun LayerMenu(layers: Set<Layer>, radarOn: Boolean, sat: Boolean, onClose: () -> Unit) {
+private fun LayerMenu(layers: Set<Layer>, radarOn: Boolean, base: String, onClose: () -> Unit) {
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 8.dp, modifier = Modifier.width(250.dp)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -406,9 +455,9 @@ private fun LayerMenu(layers: Set<Layer>, radarOn: Boolean, sat: Boolean, onClos
                 IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Chiudi") }
             }
             Text("SFONDO", Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp), style = MaterialTheme.typography.labelSmall, letterSpacing = 0.6.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-            listOf(false to "Mappa", true to "Satellite").forEach { (s, label) ->
-                Row(Modifier.fillMaxWidth().clickable { MapFocus.sat.value = s }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(sat == s, { MapFocus.sat.value = s })
+            SFONDI.forEach { (s, label) ->
+                Row(Modifier.fillMaxWidth().clickable { MapFocus.base.value = s }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(base == s, { MapFocus.base.value = s })
                     Text(label, style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -525,7 +574,14 @@ private fun PopupCard(p: Popup, modifier: Modifier, onClose: () -> Unit) {
                         if (p.c.aree.isNotEmpty()) Text("Vie/zone interessate: ${p.c.aree.joinToString(", ")}", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Periodo: ${p.c.inizioTesto} → ${p.c.fineTesto}", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    is Popup.Corso -> Text(p.testo, fontWeight = FontWeight.SemiBold)
+                    is Popup.Corso -> {
+                        Text(p.testo, fontWeight = FontWeight.SemiBold)
+                        if (p.i != null) OutlinedButton(
+                            onClick = { MapFocus.flusso.value = p.i; onClose() }, Modifier.padding(top = 8.dp).height(34.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) { Text("⇅  Percorso dell'acqua", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                    }
                 }
             }
             IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd)) { Icon(Icons.Filled.Close, "Chiudi") }

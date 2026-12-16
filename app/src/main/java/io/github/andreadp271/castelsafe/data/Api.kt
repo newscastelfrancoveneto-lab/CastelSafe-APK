@@ -303,9 +303,71 @@ object Api {
         (
           way["waterway"~"^(river|stream|canal|drain|ditch)$"](area.a);
           node["waterway"~"^(lock_gate|sluice_gate)$"](area.a);
+          way["natural"="water"]["water"!~"^(river|stream|canal|ditch|drain)$"](area.a);
+          way["bridge"]["bridge"!="no"]["highway"](area.a);
+          way["bridge"]["bridge"!="no"]["railway"](area.a);
         );
         out geom qt;
     """.trimIndent()
+
+    /** Vie con nome e località attorno al comune, per lo sfondo "mista" (come la PWA). */
+    val queryNomi = """[out:json][timeout:40][bbox:45.6230,11.8730,45.7020,12.0020];(way["highway"]["highway"!~"^(proposed|construction|planned|abandoned|disused|razed)$"]["name"];node["place"]["name"];);out geom qt;"""
+
+    private val noStrada = Regex("^(proposed|construction|planned|abandoned|disused|razed)$") // strade che non ci sono (ancora o più)
+    private val piazza = Regex("^(piazza|piazzale|piazzetta|largo|campo)\\b", RegexOption.IGNORE_CASE) // nome al centro, dritto, su più righe
+    private val zoomLuogo = mapOf("city" to 11, "town" to 11, "village" to 12, "suburb" to 13, "hamlet" to 14, "quarter" to 14, "neighbourhood" to 15, "locality" to 15, "isolated_dwelling" to 16)
+
+    /** Un'etichetta ogni ~200 m di via (col pezzo di strada lungo cui scriverla, da zoom 16), le piazze al centro e le località dal loro zoom. */
+    fun parseNomi(s: String): List<NomeOsm> {
+        val m = 111320.0; val k = kotlin.math.cos(Math.toRadians(45.67))
+        val visti = HashMap<String, MutableList<NomeOsm>>()
+        // i tratti della stessa piazza (stesso nome, a meno di 300 m dal suo riquadro) si sommano nel riquadro: [sud, ovest, nord, est]
+        val piazze = mutableListOf<Pair<String, DoubleArray>>()
+        val strade = ways(s).filter { (t, _) -> t["name"] != null && !noStrada.matches(t["highway"].orEmpty()) }
+        strade.filter { (t, g) -> piazza.containsMatchIn(t["name"]!!) || (g.first() == g.last() && t["area"] == "yes") }.forEach { (t, g) ->
+            val n = t["name"]!!
+            val (la0, lo0) = g[0]
+            val pz = piazze.firstOrNull { (pn, r) -> pn == n && kotlin.math.hypot(maxOf(r[0] - la0, 0.0, la0 - r[2]) * m, maxOf(r[1] - lo0, 0.0, lo0 - r[3]) * k * m) < 300 }?.second
+                ?: doubleArrayOf(la0, lo0, la0, lo0).also { piazze += n to it }
+            g.forEach { (la, lo) -> pz[0] = minOf(pz[0], la); pz[1] = minOf(pz[1], lo); pz[2] = maxOf(pz[2], la); pz[3] = maxOf(pz[3], lo) }
+        }
+        val vie = strade.filter { (t, g) -> !piazza.containsMatchIn(t["name"]!!) && !(g.first() == g.last() && t["area"] == "yes") }.map { (t, g) ->
+            Triple(t["name"]!!, g, (1 until g.size).map { i -> kotlin.math.hypot((g[i].second - g[i - 1].second) * k * m, (g[i].first - g[i - 1].first) * m) })
+        }.sortedByDescending { it.third.sum() }.flatMap { (n, g, seg) ->
+            val len = seg.sum()
+            if (len < 60) return@flatMap emptyList()
+            fun pt(i: Int, t: Double) = (g[i].first + (g[i + 1].first - g[i].first) * t) to (g[i].second + (g[i + 1].second - g[i].second) * t)
+            val gia = visti.getOrPut(n) { mutableListOf() }
+            val quanti = maxOf(1, (len / 200).toInt())
+            // un nome ogni ~200 m di via, ciascuno col suo tratto di strada (±150 m), come la PWA
+            (0 until quanti).mapNotNull { q ->
+                val mid = (q + 0.5) * len / quanti; val da = mid - 150; val fino = mid + 150
+                val tratto = mutableListOf<Pair<Double, Double>>(); var s0 = 0.0; var centro: Pair<Double, Double>? = null
+                for (i in seg.indices) {
+                    val s1 = s0 + seg[i]
+                    fun t(x: Double) = if (seg[i] > 0) (x - s0) / seg[i] else 0.0
+                    if (centro == null && s1 >= mid) centro = pt(i, t(mid))
+                    if (s1 >= da && s0 <= fino) {
+                        if (tratto.isEmpty()) tratto += pt(i, kotlin.math.max(0.0, t(da)))
+                        if (s1 <= fino) tratto += g[i + 1] else { tratto += pt(i, t(fino)); break }
+                    }
+                    s0 = s1
+                }
+                val c = centro ?: return@mapNotNull null
+                if (gia.any { kotlin.math.hypot((it.lat - c.first) * m, (it.lon - c.second) * k * m) < 150 }) return@mapNotNull null
+                NomeOsm(n, c.first, c.second, 16, tratto).also { gia += it }
+            }
+        }
+        val luoghi = json.parseToJsonElement(s).jsonObject["elements"]?.jsonArray.orEmpty().mapNotNull { el ->
+            val o = el.jsonObject
+            if (o["type"]?.jsonPrimitive?.contentOrNull != "node") return@mapNotNull null
+            val t = o["tags"]?.jsonObject ?: return@mapNotNull null
+            val nome = t["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val z = zoomLuogo[t["place"]?.jsonPrimitive?.contentOrNull] ?: return@mapNotNull null
+            NomeOsm(nome, o["lat"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null, o["lon"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null, z)
+        } + piazze.map { (n, r) -> NomeOsm(n, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, 16, piazza = true) }
+        return luoghi.sortedBy { it.zoom } + vie
+    }
 
     private fun ways(s: String): List<Pair<Map<String, String>, List<Pair<Double, Double>>>> =
         json.parseToJsonElement(s).jsonObject["elements"]?.jsonArray.orEmpty().mapNotNull { el ->
@@ -331,7 +393,120 @@ object Api {
     }
 
     /** Corsi d'acqua (linee) e chiuse (un solo punto). */
-    fun parseCorsiAcqua(s: String): List<CorsoAcqua> = ways(s).map { (t, g) -> CorsoAcqua(t["name"] ?: t["ref"], t["waterway"].orEmpty(), g) } +
+    fun parseCorsiAcqua(s: String): List<CorsoAcqua> {
+        val tutte = ways(s)
+        val ponti = tutte.filter { (t, _) -> t["bridge"].let { it != null && it != "no" } }.map { it.second }
+        return tutte.filter { (t, _) -> t["waterway"] != null }.flatMap { (t, g) ->
+            val nome = t["name"] ?: t["ref"]; val tipo = t["waterway"]!!
+            val interrato = t["tunnel"].let { it != null && it != "no" } || t["covered"] == "yes" || (t["layer"]?.toDoubleOrNull() ?: 0.0) < 0
+            // i tratti già interrati restano interi: sono comunque tratteggiati
+            if (interrato) listOf(CorsoAcqua(nome, tipo, g, true)) else spezzaSottoPonti(g, ponti).map { (pezzo, ponte) -> CorsoAcqua(nome, tipo, pezzo, ponte) }
+        } + chiuse(s) +
+            // natural=water (laghetti, fossato, casse): non disegnate, servono a collegare chi entra e chi esce
+            tutte.filter { (t, g) -> t["natural"] == "water" && t["waterway"] == null && g.size >= 4 && g.first() == g.last() }
+                .map { (t, g) -> CorsoAcqua(t["name"], ACQUA, g) }
+    }
+
+    /** Tipo dei [CorsoAcqua] che sono aree natural=water. */
+    const val ACQUA = "natural=water"
+
+    /** Incrocio dei segmenti p-q e r-s (in metri): frazione lungo p-q, o null. */
+    private fun incrocio(p: DoubleArray, q: DoubleArray, r: DoubleArray, s: DoubleArray): Double? {
+        val d = (q[0] - p[0]) * (s[1] - r[1]) - (q[1] - p[1]) * (s[0] - r[0])
+        if (d == 0.0) return null
+        val t = ((r[0] - p[0]) * (s[1] - r[1]) - (r[1] - p[1]) * (s[0] - r[0])) / d
+        val u = ((r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0])) / d
+        return if (t in 0.0..1.0 && u in 0.0..1.0) t else null
+    }
+
+    /**
+     * Pezzi di un corso d'acqua (lat, lon): sotto i ponti (±7 m dall'incrocio con una strada o ferrovia su ponte,
+     * la larghezza della strada) true, il resto false. OSM segna il ponte solo sulla strada. Come la PWA.
+     */
+    fun spezzaSottoPonti(g: List<Pair<Double, Double>>, ponti: List<List<Pair<Double, Double>>>): List<Pair<List<Pair<Double, Double>>, Boolean>> {
+        val kx = kotlin.math.cos(Math.toRadians(45.67)) * 111320; val ky = 111320.0
+        fun xy(c: Pair<Double, Double>) = doubleArrayOf(c.second * kx, c.first * ky)
+        val cum = DoubleArray(g.size)
+        for (i in 1 until g.size) { val a = xy(g[i - 1]); val b = xy(g[i]); cum[i] = cum[i - 1] + kotlin.math.hypot(b[0] - a[0], b[1] - a[1]) }
+        val l = cum.last(); val tagli = mutableListOf<Double>()
+        // riquadro di ogni ponte: [sud, ovest, nord, est]
+        val box = ponti.map { p -> doubleArrayOf(p.minOf { it.first }, p.minOf { it.second }, p.maxOf { it.first }, p.maxOf { it.second }) }
+        for (i in 1 until g.size) {
+            val a = g[i - 1]; val b = g[i]
+            for ((k, p) in ponti.withIndex()) {
+                val r = box[k]
+                if (r[1] > maxOf(a.second, b.second) || r[3] < minOf(a.second, b.second) || r[0] > maxOf(a.first, b.first) || r[2] < minOf(a.first, b.first)) continue
+                for (j in 1 until p.size) incrocio(xy(a), xy(b), xy(p[j - 1]), xy(p[j]))?.let { tagli += cum[i - 1] + it * (cum[i] - cum[i - 1]) }
+            }
+        }
+        if (tagli.isEmpty()) return listOf(g to false)
+        val iv = mutableListOf<DoubleArray>()
+        tagli.sorted().forEach { d ->
+            val a = maxOf(0.0, d - 7); val b = minOf(l, d + 7)
+            if (iv.isNotEmpty() && a <= iv.last()[1]) iv.last()[1] = b else iv += doubleArrayOf(a, b)
+        }
+        fun at(d: Double): Pair<Double, Double> {
+            var i = 1; while (i < g.size - 1 && cum[i] < d) i++
+            val t = (d - cum[i - 1]) / (cum[i] - cum[i - 1]).let { if (it == 0.0) 1.0 else it }
+            return (g[i - 1].first + (g[i].first - g[i - 1].first) * t) to (g[i - 1].second + (g[i].second - g[i - 1].second) * t)
+        }
+        fun pezzo(a: Double, b: Double) = listOf(at(a)) + g.filterIndexed { i, _ -> cum[i] > a && cum[i] < b } + at(b)
+        val out = mutableListOf<Pair<List<Pair<Double, Double>>, Boolean>>(); var prima = 0.0
+        iv.forEach { (a, b) -> if (a > prima) out += pezzo(prima, a) to false; out += pezzo(a, b) to true; prima = b }
+        if (prima < l) out += pezzo(prima, l) to false
+        return out
+    }
+
+    /** Tratti a monte e a valle: linea -> indice del punto di confluenza; aree d'acqua attraversate (indici in aree). */
+    data class Flusso(val monte: Map<Int, Int>, val valle: Map<Int, Int>, val areeMonte: Set<Int> = emptySet(), val areeValle: Set<Int> = emptySet())
+
+    /**
+     * Linee a monte e a valle della linea i (indici in [linee]). In OSM una via d'acqua è disegnata nel verso
+     * della corrente. A valle conta la linea dal punto di confluenza in poi, a monte fino a lì.
+     * [aree]: anelli natural=water; chi vi finisce dentro (o sul bordo) prosegue in chi ne esce. Come la PWA.
+     * shortcut: solo la rete scaricata (comune e dintorni) e verso come in OSM; vie disegnate al contrario sbagliano.
+     */
+    fun flussoAcqua(linee: List<List<Pair<Double, Double>>>, i: Int, aree: List<List<Pair<Double, Double>>> = emptyList()): Flusso {
+        val punti = HashMap<Pair<Double, Double>, MutableList<Pair<Int, Int>>>()
+        linee.forEachIndexed { j, c -> c.forEachIndexed { q, p -> punti.getOrPut(p) { mutableListOf() } += j to q } }
+        fun fine(j: Int) = linee[j].size - 1
+        fun dentro(p: Pair<Double, Double>, a: List<Pair<Double, Double>>): Boolean {
+            var d = false; var y = a.size - 1
+            for (x in a.indices) {
+                if (a[x] == p) return true // nodo in comune col bordo
+                if ((a[x].second > p.second) != (a[y].second > p.second) &&
+                    p.first < (a[y].first - a[x].first) * (p.second - a[x].second) / (a[y].second - a[x].second) + a[x].first) d = !d
+                y = x
+            }
+            return d
+        }
+        val box = aree.map { a -> doubleArrayOf(a.minOf { it.first }, a.maxOf { it.first }, a.minOf { it.second }, a.maxOf { it.second }) }
+        fun aree(p: Pair<Double, Double>) = aree.indices.filter { n -> val b = box[n]; p.first in b[0]..b[1] && p.second in b[2]..b[3] && dentro(p, aree[n]) }
+        val escono = List(aree.size) { mutableListOf<Int>() }; val entrano = List(aree.size) { mutableListOf<Int>() }
+        val inizioIn = linee.map { if (it.isEmpty()) emptyList() else aree(it.first()) }; val fineIn = linee.map { if (it.isEmpty()) emptyList() else aree(it.last()) }
+        linee.indices.forEach { m -> inizioIn[m].forEach { escono[it] += m }; fineIn[m].forEach { entrano[it] += m } }
+        // a valle: dai punti dopo l'ingresso, le linee che lì iniziano; dalla fine, anche quelle in cui si sfocia a metà
+        // e quelle che escono dall'area d'acqua in cui si finisce. Il punto d'ingresso è escluso: lì partono rami fratelli.
+        val valle = hashMapOf(i to 0); val areeValle = mutableSetOf<Int>()
+        val cv = ArrayDeque(listOf(i))
+        while (cv.isNotEmpty()) { val j = cv.removeLast()
+            fun su(m: Int, s: Int) { if (m != j && (valle[m] ?: Int.MAX_VALUE) > s) { valle[m] = s; cv += m } }
+            for (r in valle.getValue(j) + 1..fine(j)) for ((m, s) in punti.getValue(linee[j][r])) if (s == 0 || (r == fine(j) && s < fine(m))) su(m, s)
+            for (a in fineIn[j]) { areeValle += a; escono[a].forEach { su(it, 0) } }
+        }
+        // a monte: simmetrico (linee che finiscono qui; dall'inizio, quella da cui ci si stacca a metà e chi entra nell'area)
+        val monte = hashMapOf(i to fine(i)); val areeMonte = mutableSetOf<Int>()
+        val cm = ArrayDeque(listOf(i))
+        while (cm.isNotEmpty()) { val j = cm.removeLast()
+            fun su(m: Int, s: Int) { if (m != j && (monte[m] ?: -1) < s) { monte[m] = s; cm += m } }
+            for (r in 0 until monte.getValue(j)) for ((m, s) in punti.getValue(linee[j][r])) if (s == fine(m) || (r == 0 && s > 0)) su(m, s)
+            for (a in inizioIn[j]) { areeMonte += a; entrano[a].forEach { su(it, fine(it)) } }
+        }
+        return Flusso(monte - i, valle - i, areeMonte, areeValle)
+    }
+
+    /** Chiuse: un solo punto. */
+    private fun chiuse(s: String) =
         json.parseToJsonElement(s).jsonObject["elements"]?.jsonArray.orEmpty().mapNotNull { el ->
             val o = el.jsonObject
             if (o["type"]?.jsonPrimitive?.contentOrNull != "node") return@mapNotNull null

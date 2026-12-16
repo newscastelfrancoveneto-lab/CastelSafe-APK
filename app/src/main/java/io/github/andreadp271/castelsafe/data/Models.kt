@@ -144,7 +144,11 @@ data class AreaPC(val tipo: Tipo, val nome: String?, val forma: List<Pair<Double
     val centro: Pair<Double, Double> get() = forma.sumOf { it.first } / forma.size to forma.sumOf { it.second } / forma.size
 }
 
-data class CorsoAcqua(val nome: String?, val tipo: String, val linea: List<Pair<Double, Double>>)
+/** Nome di via o località da disegnare sopra il satellite (sfondo "mista"): compare da [zoom]; per le vie [tratto] è la strada (±200 m) lungo cui scriverlo. */
+data class NomeOsm(val nome: String, val lat: Double, val lon: Double, val zoom: Int, val tratto: List<Pair<Double, Double>> = emptyList(), val piazza: Boolean = false)
+
+/** [sotto]: tratto interrato o sotto un ponte/strada (tunnel=culvert ecc.), disegnato a tratteggio fitto. */
+data class CorsoAcqua(val nome: String?, val tipo: String, val linea: List<Pair<Double, Double>>, val sotto: Boolean = false)
 
 // ── Registro notifiche del server (/api/notifiche/feed) ─────────────────────
 

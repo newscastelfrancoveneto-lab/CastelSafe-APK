@@ -1,0 +1,3 @@
+Mappa: sfondo stradale, satellitare o misto (satellite con i nomi di vie e località), anche nella mappa emergenze.
+Corsi d'acqua tratteggiati dove interrati o sotto un ponte.
+Toccando un corso d'acqua, "Percorso dell'acqua" mostra da dove arriva e dove va l'acqua.

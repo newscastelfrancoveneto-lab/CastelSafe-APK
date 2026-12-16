@@ -40,6 +40,80 @@ internal val SATELLITE = object : OnlineTileSourceBase("EsriSat", 0, 19, 256, ""
     override fun getTileURLString(t: Long) = baseUrl + MapTileIndex.getZoom(t) + "/" + MapTileIndex.getY(t) + "/" + MapTileIndex.getX(t)
 }
 
+/** Nomi di vie e località sopra il satellite (sfondo "mista"), uno per mappa: le etichette Esri sono vecchie. */
+private val etichette = java.util.WeakHashMap<MapView, NomiOverlay>()
+
+/** Disegna i nomi di [io.github.andreadp271.castelsafe.data.Repo.nomi] a ogni ridisegno: località dal loro zoom, vie da 16 lungo la strada, senza sovrapposizioni. */
+private class NomiOverlay(private val dn: Float) : org.osmdroid.views.overlay.Overlay() {
+    private val testo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; typeface = Typeface.DEFAULT_BOLD }
+    private val alone = Paint(testo).apply { color = 0xD9000000.toInt(); style = Paint.Style.STROKE; strokeWidth = 3 * dn; strokeJoin = Paint.Join.ROUND }
+    private val pt = android.graphics.Point()
+
+    /** Pezzo lungo [w] pixel al centro della linea, da sinistra a destra; null se il nome non ci sta (come la PWA). */
+    private fun lungo(p: List<android.graphics.PointF>, w: Float): List<android.graphics.PointF>? {
+        val cum = FloatArray(p.size)
+        for (i in 1 until p.size) cum[i] = cum[i - 1] + kotlin.math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y)
+        val l = cum.last()
+        if (l < w + 8 * dn) return null
+        fun at(s: Float): android.graphics.PointF {
+            var i = 1; while (i < p.size - 1 && cum[i] < s) i++
+            val t = (s - cum[i - 1]) / (cum[i] - cum[i - 1]).coerceAtLeast(0.001f)
+            return android.graphics.PointF(p[i - 1].x + (p[i].x - p[i - 1].x) * t, p[i - 1].y + (p[i].y - p[i - 1].y) * t)
+        }
+        val a = (l - w) / 2; val b = (l + w) / 2
+        val out = mutableListOf(at(a)); for (i in 1 until p.size - 1) if (cum[i] > a && cum[i] < b) out += p[i]; out += at(b)
+        return if (out.last().x < out.first().x) out.reversed() else out
+    }
+
+    override fun draw(c: Canvas, map: MapView, shadow: Boolean) {
+        if (shadow) return
+        val nomi = io.github.andreadp271.castelsafe.data.Repo.nomi.value.data ?: return
+        val z = map.zoomLevelDouble; val bb = map.boundingBox; val presi = mutableListOf<RectF>()
+        val px = { q: Pair<Double, Double> -> map.projection.toPixels(GeoPoint(q.first, q.second), pt); android.graphics.PointF(pt.x.toFloat(), pt.y.toFloat()) }
+        for (n in nomi) {
+            if (z < n.zoom || n.lat !in bb.latSouth..bb.latNorth || n.lon !in bb.lonWest..bb.lonEast) continue
+            val size = (if (n.tratto.isEmpty() && !n.piazza) 13 else 11) * dn
+            testo.textSize = size; alone.textSize = size
+            val w = testo.measureText(n.nome)
+            if (n.tratto.isEmpty()) {
+                val p = px(n.lat to n.lon)
+                // piazze: righe di al massimo 100 dp, andando a capo tra le parole
+                val righe = if (!n.piazza) listOf(n.nome) else n.nome.split(' ').fold(mutableListOf<String>()) { r, p0 ->
+                    if (r.isNotEmpty() && testo.measureText(r.last() + " " + p0) <= 100 * dn) r[r.size - 1] = r.last() + " " + p0 else r += p0; r
+                }
+                val rw = righe.maxOf { testo.measureText(it) }; val lh = size * 1.25f; val h = lh * righe.size
+                val box = RectF(p.x - rw / 2, p.y - h / 2, p.x + rw / 2, p.y + h / 2)
+                if (presi.any { RectF.intersects(it, box) }) continue
+                presi += box
+                righe.forEachIndexed { i, r ->
+                    val x = p.x - testo.measureText(r) / 2; val y = p.y - h / 2 + lh * i + lh / 2 + size * 0.35f
+                    c.drawText(r, x, y, alone); c.drawText(r, x, y, testo)
+                }
+            } else {
+                val t = lungo(n.tratto.map(px), w + 4 * dn) ?: continue
+                val box = RectF(t.minOf { it.x } - 6 * dn, t.minOf { it.y } - 8 * dn, t.maxOf { it.x } + 6 * dn, t.maxOf { it.y } + 8 * dn)
+                if (presi.any { RectF.intersects(it, box) }) continue
+                presi += box
+                val path = Path().apply { moveTo(t[0].x, t[0].y); t.drop(1).forEach { lineTo(it.x, it.y) } }
+                c.drawTextOnPath(n.nome, path, 2 * dn, size * 0.35f, alone); c.drawTextOnPath(n.nome, path, 2 * dn, size * 0.35f, testo)
+            }
+        }
+    }
+}
+
+/** Sfondi della mappa, nell'ordine del pulsante. */
+internal val SFONDI = listOf("stradale" to "Stradale", "satellite" to "Satellite", "mista" to "Mista")
+
+/** Applica lo sfondo: stradale, satellite o mista (satellite con i nomi di vie e località da OSM). */
+internal fun MapView.sfondo(tipo: String) {
+    val src = if (tipo == "satellite" || tipo == "mista") SATELLITE else TileSourceFactory.MAPNIK
+    if (tileProvider.tileSource != src) setTileSource(src)
+    val et = etichette.getOrPut(this) { NomiOverlay(resources.displayMetrics.density) }
+    overlays.remove(et)
+    if (tipo == "mista") overlays.add(et) // sopra gli altri livelli (si richiama dopo averli disegnati)
+    invalidate()
+}
+
 private const val TESTO = 0xFF1F2937.toInt()
 
 /** Etichetta bianca arrotondata centrata in [cx], con il bordo [bordo] e il pallino [pallino] a sinistra se ci sono. */
@@ -164,14 +238,14 @@ private fun pinRotta(ctx: android.content.Context, gradi: Float, n: Int): Bitmap
 @Composable
 internal fun MappaEm(em: Em, onNuova: (Double, Double) -> Unit) {
     val ctx = LocalContext.current
-    var sat by remember { mutableStateOf(io.github.andreadp271.castelsafe.data.AppSettings.emSat) }
+    var sfondo by remember { mutableStateOf(io.github.andreadp271.castelsafe.data.AppSettings.emBase) }
     var inquadrata by remember { mutableStateOf(false) }
     val map = remember { MapView(ctx).apply { setMultiTouchControls(true); zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER); controller.setZoom(14.0) } }
     DisposableEffect(Unit) { map.onResume(); onDispose { map.onPause(); map.onDetach() } }
+    LaunchedEffect(sfondo) { if (sfondo == "mista") { io.github.andreadp271.castelsafe.data.Repo.loadNomi(); map.invalidate() } }
     val conGps = em.squadre.count { it.obj("gps") != null }
     Box(Modifier.fillMaxSize().clipToBounds()) {
         AndroidView({ map }, Modifier.fillMaxSize(), update = { m ->
-            m.setTileSource(if (sat) SATELLITE else TileSourceFactory.MAPNIK)
             m.overlays.clear()
             val punti = mutableListOf<GeoPoint>()
             if (em.coc) m.overlays.add(MapEventsOverlay(object : MapEventsReceiver {
@@ -238,17 +312,20 @@ internal fun MappaEm(em: Em, onNuova: (Double, Double) -> Unit) {
                 inquadrata = true
                 if (punti.size == 1) m.controller.setCenter(punti[0]) else m.post { m.zoomToBoundingBox(BoundingBox.fromGeoPoints(punti).increaseByScale(1.8f), false) }
             }
-            m.invalidate()
+            m.sfondo(sfondo)
         })
 
-        // vista mappa / satellite, come il pulsante dei livelli della mappa principale
+        // sfondo stradale / satellite / mista: ogni tocco passa al successivo
         Surface(
-            { sat = !sat; io.github.andreadp271.castelsafe.data.AppSettings.emSat = sat }, Modifier.align(Alignment.TopEnd).padding(12.dp), shape = RoundedCornerShape(12.dp),
+            {
+                sfondo = SFONDI[(SFONDI.indexOfFirst { it.first == sfondo } + 1) % SFONDI.size].first
+                io.github.andreadp271.castelsafe.data.AppSettings.emBase = sfondo
+            }, Modifier.align(Alignment.TopEnd).padding(12.dp), shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLowest, contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 4.dp,
         ) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(ic("mappa"), null, Modifier.size(20.dp))
-                Text(if (sat) "Mappa" else "Satellite", style = MaterialTheme.typography.labelLarge)
+                Text(SFONDI.firstOrNull { it.first == sfondo }?.second ?: "Stradale", style = MaterialTheme.typography.labelLarge)
             }
         }
 
