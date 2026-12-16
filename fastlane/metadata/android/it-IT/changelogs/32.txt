@@ -1,0 +1,1 @@
+Allerte: nuovo simbolo per il ghiaccio al suolo (strada ghiacciata) e il fiocco per la neve. Gestione emergenze: occhio per vedere la password del COC.

@@ -261,6 +261,17 @@ private fun AllertaCard(a: Allerta?, loading: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** Ghiaccio al suolo: strada in prospettiva con un cristallo sopra, lo stesso simbolo della barra allerte della web app. */
+private val StradaGhiacciata: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    androidx.compose.ui.graphics.vector.ImageVector.Builder("StradaGhiacciata", 24.dp, 24.dp, 24f, 24f).addPath(
+        androidx.compose.ui.graphics.vector.PathParser().parsePathString(
+            "M12 2.5v7M8.97 4.25l6.06 3.5M15.03 4.25l-6.06 3.5M4 21l5-8.5M20 21l-5-8.5M12 20.5v-1.5M12 16v-1"
+        ).toNodes(),
+        stroke = androidx.compose.ui.graphics.SolidColor(Color.Black), strokeLineWidth = 2.2f,
+        strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+    ).build()
+}
+
 /** Simbolo dei rischi (nome solo per l'accessibilità), nell'ordine di [AllertaGiorno.rischi]. */
 private val rischiSimboli = listOf(
     Icons.Filled.Flood to "Rischio idraulico",
@@ -268,8 +279,8 @@ private val rischiSimboli = listOf(
     Icons.Filled.Thunderstorm to "Temporali",
     Icons.Filled.Air to "Vento",
     Icons.Filled.Thermostat to "Ondate di calore",
-    Icons.Filled.Grain to "Neve",
-    Icons.Filled.AcUnit to "Ghiaccio al suolo",
+    Icons.Filled.AcUnit to "Neve",
+    StradaGhiacciata to "Ghiaccio al suolo",
 )
 
 @Composable
