@@ -162,7 +162,7 @@ object Repo {
 
     val nomi = MutableStateFlow(Res<List<NomeOsm>>())
     suspend fun loadNomi(force: Boolean = false) =
-        load("nomi_osm_v2", nomi, 7 * 24 * 60, force, { Api.overpass(Api.queryNomi) }, Api::parseNomi)
+        load("nomi_osm_v3", nomi, 7 * 24 * 60, force, { Api.overpass(Api.queryNomi) }, Api::parseNomi)
 
     val confine = MutableStateFlow(Res<List<List<Pair<Double, Double>>>>())
     suspend fun loadConfine(force: Boolean = false) =

@@ -311,7 +311,7 @@ object Api {
     """.trimIndent()
 
     /** Vie con nome e località attorno al comune, per lo sfondo "mista" (come la PWA). */
-    val queryNomi = """[out:json][timeout:40][bbox:45.6230,11.8730,45.7020,12.0020];(way["highway"]["highway"!~"^(proposed|construction|planned|abandoned|disused|razed)$"]["name"];node["place"]["name"];);out geom qt;"""
+    val queryNomi = """[out:json][timeout:40][bbox:45.6130,11.8670,45.7080,12.0020];(way["highway"]["highway"!~"^(proposed|construction|planned|abandoned|disused|razed)$"]["name"];node["place"]["name"];);out geom qt;"""
 
     private val noStrada = Regex("^(proposed|construction|planned|abandoned|disused|razed)$") // strade che non ci sono (ancora o più)
     private val piazza = Regex("^(piazza|piazzale|piazzetta|largo|campo)\\b", RegexOption.IGNORE_CASE) // nome al centro, dritto, su più righe
