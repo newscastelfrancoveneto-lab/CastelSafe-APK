@@ -54,6 +54,7 @@ private fun EmergenzeLogin(onEntrato: () -> Unit) {
     val scope = rememberCoroutineScope()
     var coc by remember { mutableStateOf(false) }
     var segreto by remember { mutableStateOf("") }
+    var vedi by remember { mutableStateOf(false) } // occhio: password in chiaro
     var errore by remember { mutableStateOf<String?>(null) }
     var attesa by remember { mutableStateOf(false) }
     fun entra(daQr: String? = null) {
@@ -108,7 +109,12 @@ private fun EmergenzeLogin(onEntrato: () -> Unit) {
             OutlinedTextField(
                 segreto, { segreto = it; errore = null }, Modifier.fillMaxWidth(),
                 label = { Text(if (coc) "Password del COC" else "Codice della squadra") }, singleLine = true,
-                visualTransformation = if (coc) PasswordVisualTransformation() else VisualTransformation.None,
+                visualTransformation = if (coc && !vedi) PasswordVisualTransformation() else VisualTransformation.None,
+                trailingIcon = if (coc) { {
+                    IconButton({ vedi = !vedi }) {
+                        Icon(if (vedi) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (vedi) "Nascondi la password" else "Mostra la password")
+                    }
+                } } else null,
                 keyboardOptions = KeyboardOptions(capitalization = if (coc) KeyboardCapitalization.None else KeyboardCapitalization.Characters, imeAction = ImeAction.Go),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { entra() }),
                 isError = errore != null,
