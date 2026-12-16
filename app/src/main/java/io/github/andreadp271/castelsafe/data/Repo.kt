@@ -158,7 +158,7 @@ object Repo {
         load("aree", aree, 24 * 60, force, { Api.overpass(Api.queryAree) }, Api::parseAree)
 
     suspend fun loadCorsiAcqua(force: Boolean = false) =
-        load("corsi_acqua_v2", corsiAcqua, 7 * 24 * 60, force, { Api.overpass(Api.queryCorsiAcqua) }, Api::parseCorsiAcqua)
+        load("corsi_acqua_v3", corsiAcqua, 7 * 24 * 60, force, { Api.overpass(Api.queryCorsiAcqua) }, Api::parseCorsiAcqua)
 
     val confine = MutableStateFlow(Res<List<List<Pair<Double, Double>>>>())
     suspend fun loadConfine(force: Boolean = false) =

@@ -79,6 +79,7 @@ import io.github.andreadp271.castelsafe.data.Stations
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
@@ -239,7 +240,7 @@ fun MapScreen(nav: Nav) {
             }
         }
         if (radarOn) map.overlays += radarOverlay
-        if (Layer.CORSI in layers) corsi.data?.forEach { c ->
+        if (Layer.CORSI in layers) corsi.data?.filter { it.linea.size > 1 }?.forEach { c ->
             val (color, w) = waterwayStyle[c.tipo] ?: (0xFF0EA5E9.toInt() to 2f)
             map.overlays += Polyline(map).apply {
                 setPoints(c.linea.map { GeoPoint(it.first, it.second) })
@@ -284,6 +285,10 @@ fun MapScreen(nav: Nav) {
             }
             c.punti.forEach { p -> map.overlays += marker(map, p.first, p.second, circleIcon(ctx, 16, stroke, fill or 0x59000000)) { popupState.value = Popup.Avviso(c) } }
         }
+        // chiuse sopra le aree: pallino piccolo, più discreto di stazioni ARPAV e sede PC
+        if (Layer.CORSI in layers) corsi.data?.filter { it.linea.size == 1 }?.forEach { c ->
+            map.overlays += marker(map, c.linea[0].first, c.linea[0].second, chiusaIcon(ctx, map.zoomLevelDouble)) { popupState.value = Popup.Corso(c.nome?.let { "Chiusa · $it" } ?: "Chiusa") }.apply { id = "chiusa" }
+        }
         if (Layer.SEDE_PC in layers) map.overlays += marker(map, Config.PC_LAT, Config.PC_LON, pcIcon(ctx)) { popupState.value = Popup.SedePC }
         // sensori ARPAV: sempre visibili, toccandoli si apre la stazione (come il pannello della PWA)
         Stations.all.forEach { st ->
@@ -298,7 +303,12 @@ fun MapScreen(nav: Nav) {
     DisposableEffect(map) {
         val l = object : org.osmdroid.events.MapListener {
             override fun onScroll(event: org.osmdroid.events.ScrollEvent?): Boolean { viewport++; return false }
-            override fun onZoom(event: org.osmdroid.events.ZoomEvent?): Boolean { viewport++; return false }
+            override fun onZoom(event: org.osmdroid.events.ZoomEvent?): Boolean {
+                viewport++
+                val icon = chiusaIcon(ctx, map.zoomLevelDouble)
+                map.overlays.forEach { if (it is Marker && it.id == "chiusa" && it.icon !== icon) it.icon = icon }
+                return false
+            }
         }
         map.addMapListener(l)
         onDispose { map.removeMapListener(l) }
@@ -569,6 +579,31 @@ private fun pcIcon(ctx: Context) = bitmap(ctx, 26) { c, d ->
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
     p.color = 0xFF1A3A8F.toInt(); c.drawPath(path, p)
     p.style = Paint.Style.STROKE; p.color = 0xFFFFFFFF.toInt(); p.strokeWidth = k; p.strokeJoin = Paint.Join.ROUND; c.drawPath(path, p)
+}
+
+/** Pallini delle chiuse già disegnati, per dimensione. */
+private val chiusaIcons = mutableMapOf<Int, BitmapDrawable>()
+
+/** Chiusa: pallino bianco con bordo blu e paratoia, come la PWA; 18 px da zoom 16, fino al 40% allontanandosi. */
+private fun chiusaIcon(ctx: Context, zoom: Double): BitmapDrawable {
+    val size = (18 * ((zoom - 10) / 6).coerceIn(0.4, 1.0)).roundToInt()
+    return chiusaIcons.getOrPut(size) { chiusaBitmap(ctx, size) }
+}
+
+private fun chiusaBitmap(ctx: Context, size: Int) = bitmap(ctx, size) { c, d0 ->
+    val d = d0 * size / 18f // disegno pensato a 18 px, scalato
+    val r = 9 * d
+    val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    p.color = 0x59000000; p.setShadowLayer(3 * d, 0f, 1 * d, 0x59000000); c.drawCircle(r, r, r, p)
+    p.clearShadowLayer(); p.color = 0xFF2563EB.toInt(); c.drawCircle(r, r, r, p)
+    p.color = 0xFFFFFFFF.toInt(); c.drawCircle(r, r, r - 2 * d, p)
+    // paratoia 10 px al centro (viewBox 24): due pali e il pannello
+    val k = 10 * d / 24; val o = 4 * d
+    p.color = 0xFF2563EB.toInt(); p.style = Paint.Style.STROKE; p.strokeWidth = 3 * k; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
+    c.drawPath(android.graphics.Path().apply {
+        moveTo(o + 5 * k, o + 3 * k); lineTo(o + 5 * k, o + 21 * k); moveTo(o + 19 * k, o + 3 * k); lineTo(o + 19 * k, o + 21 * k)
+        moveTo(o + 5 * k, o + 8 * k); lineTo(o + 19 * k, o + 8 * k); lineTo(o + 19 * k, o + 15 * k); lineTo(o + 5 * k, o + 15 * k)
+    }, p)
 }
 
 private fun circleIcon(ctx: Context, sizeDp: Int, stroke: Int, fill: Int) = bitmap(ctx, sizeDp) { c, d ->

@@ -302,6 +302,7 @@ object Api {
         [out:json][timeout:30];$AREA
         (
           way["waterway"~"^(river|stream|canal|drain|ditch)$"](area.a);
+          node["waterway"~"^(lock_gate|sluice_gate)$"](area.a);
         );
         out geom qt;
     """.trimIndent()
@@ -329,7 +330,16 @@ object Api {
         AreaPC(tipo, t["name"] ?: t["ref"], g)
     }
 
-    fun parseCorsiAcqua(s: String): List<CorsoAcqua> = ways(s).map { (t, g) -> CorsoAcqua(t["name"] ?: t["ref"], t["waterway"].orEmpty(), g) }
+    /** Corsi d'acqua (linee) e chiuse (un solo punto). */
+    fun parseCorsiAcqua(s: String): List<CorsoAcqua> = ways(s).map { (t, g) -> CorsoAcqua(t["name"] ?: t["ref"], t["waterway"].orEmpty(), g) } +
+        json.parseToJsonElement(s).jsonObject["elements"]?.jsonArray.orEmpty().mapNotNull { el ->
+            val o = el.jsonObject
+            if (o["type"]?.jsonPrimitive?.contentOrNull != "node") return@mapNotNull null
+            val t = o["tags"]?.jsonObject?.mapValues { it.value.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
+            val lat = o["lat"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+            val lon = o["lon"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+            CorsoAcqua(t["name"], t["waterway"].orEmpty(), listOf(lat to lon))
+        }
 
     /** Confine comunale (Nominatim, relazione 45549), disegnato tratteggiato come nella PWA. */
     suspend fun confineRaw(): String = withContext(Dispatchers.IO) {
