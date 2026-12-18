@@ -41,7 +41,7 @@ La Home mostra lo stato dell'allerta regionale per la zona **E1**, oggi e domani
 Livelli idrometrici, portata, pioggia (anche cumulata sulle 24 ore), vento, temperatura, umidità e radiazione solare, con grafici e soglie di attenzione. Le stazioni che segui stanno in cima alla lista.
 
 ### Mappa, radar e meteo
-Mappa OpenStreetMap con strade chiuse, divieti, aree di protezione civile e corsi d'acqua. Radar delle precipitazioni e previsioni del tempo. Il pulsante *Naviga* apre l'app di navigazione che preferisci.
+Mappa OpenStreetMap con strade chiuse, divieti, aree di protezione civile e corsi d'acqua: toccandone uno e scegliendo *Percorso dell'acqua* vedi da dove viene (monte) e dove va (valle). Radar delle precipitazioni e previsioni del tempo. Il pulsante *Naviga* apre l'app di navigazione che preferisci.
 
 ### Notifiche che decidi tu
 Per ogni tipo di notifica (allerta, sensori, avvisi, temporali, comunicazioni) e per ogni livello scegli come essere avvisato:

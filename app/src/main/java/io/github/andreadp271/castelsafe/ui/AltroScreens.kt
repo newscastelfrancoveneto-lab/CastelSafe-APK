@@ -140,6 +140,10 @@ fun InfoScreen(nav: Nav) {
                     "Raggiungile solo su indicazione delle autorità.")
             }
             item {
+                InfoBlock("Corsi d'acqua", "Tocca un fiume, un canale o un fosso sulla mappa e scegli «Percorso dell'acqua»: il tratto a monte (da dove arriva l'acqua) si colora di verde e quello a valle (dove va) di rosa. " +
+                    "Il percorso segue il disegno di OpenStreetMap, quindi è indicativo.")
+            }
+            item {
                 InfoBlock("Notifiche", "L'app non usa servizi Google: controlla da sola il server di CastelSafe ogni 15 minuti circa e ogni volta che la apri. " +
                     "Per non perdere avvisi, consenti le notifiche e togli la restrizione di batteria da Altro › Notifiche. " +
                     "Per ogni tipo di avviso (allerta, sensori, avvisi, temporali, comunicazioni) e ogni livello scegli se riceverlo, in silenzio, con suono o come allarme, e imposti le ore di quiete.")
