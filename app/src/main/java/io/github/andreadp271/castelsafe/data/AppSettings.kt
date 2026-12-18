@@ -79,6 +79,11 @@ object AppSettings {
         get() = prefs.getLong("last_update_check", 0L)
         set(v) = prefs.edit().putLong("last_update_check", v).apply()
 
+    /** Colori delle emergenze (gravità) pensati per chi ha problemi coi colori, con la lettera sul segnaposto. */
+    var daltonici: Boolean
+        get() = prefs.getBoolean("colori_daltonici", false)
+        set(v) = prefs.edit().putBoolean("colori_daltonici", v).apply()
+
     /** Sessione del portale gestione emergenze (token del server squadre; vuoto = non entrato). */
     var emergenzeToken: String
         get() = prefs.getString("emergenze_token", "")!!

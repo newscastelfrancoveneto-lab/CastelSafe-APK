@@ -68,6 +68,9 @@ private class WzDati(s: JsonObject) {
     val mezzi = s.strs("mezzi").toMutableStateList()
     val attrezzi = s.strs("attrezzi").toMutableStateList()
     var postazione by mutableStateOf(s.s("postazione_id"))
+    /** Giorni di impiego letti dal PDF regionale: gli orari del turno li imposta il COC. */
+    var impiegoDal = ""
+    var impiegoAl = ""
 
     fun lista(k: String): SnapshotStateList<String> = when (k) { "membri" -> membri; "mezzi" -> mezzi; else -> attrezzi }
 
@@ -116,7 +119,7 @@ private fun WizardCorpo(em: Em, nuova: Boolean, onChiudi: () -> Unit, onAncora: 
             runCatching { withContext(Dispatchers.IO) { SchedaRegione.leggi(righePdf(ctx, uri)) } }
                 .onSuccess { sc ->
                     if (sc == null) { pdfMsg = "Il file non sembra un modulo di accreditamento squadra."; return@onSuccess }
-                    d.nome = sc.nome; d.codice = sc.id; d.capo = sc.capo; d.telefono = sc.telefono
+                    d.nome = sc.nome; d.codice = sc.id; d.capo = sc.capo; d.telefono = sc.telefono; d.impiegoDal = sc.impiegoDal; d.impiegoAl = sc.impiegoAl
                     listOf(d.membri to sc.membri, d.mezzi to sc.mezzi, d.attrezzi to sc.attrezzi).forEach { (l, v) -> l.clear(); l.addAll(v) }
                     pdfMsg = null; errore = null; ritorno = false
                     i = passi.lastIndex // diretti al riepilogo: ogni voce ha «Cambia»
@@ -153,6 +156,7 @@ private fun WizardCorpo(em: Em, nuova: Boolean, onChiudi: () -> Unit, onAncora: 
                 Emergenze.squadraNuova(
                     "nome" to d.nome.trim(), "codice_id" to d.codice.trim(), "tipologia" to d.tipologia, "provenienza" to d.provenienza.trim(), "stato" to d.stato, "capo" to d.capo.trim(), "telefono" to d.telefono.trim(),
                     "membri" to d.membri.toList(), "mezzi" to d.mezzi.toList(), "attrezzi" to d.attrezzi.toList(), "postazione_id" to d.postazione.ifEmpty { null },
+                    "impiego_dal" to d.impiegoDal, "impiego_al" to d.impiegoAl,
                 )
             }.onSuccess { fatta = it; em.esegui { } }.onFailure { errore = it.message ?: "Creazione non riuscita" }
             invio = false

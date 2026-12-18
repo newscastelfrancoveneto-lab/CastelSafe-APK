@@ -42,9 +42,12 @@ private fun JsonObject.aperta() = this["gestita"].let { it == null || it is Json
 
 /** Richieste delle squadre ancora da prendere in carico: stanno in cima a ogni scheda del COC. */
 internal fun LazyListScope.richiesteAperte(em: Em) {
-    items(em.richieste.filter { it.aperta() }, key = { "r" + it.s("id") }) { r ->
+    turniAperti(em)
+    // i rientri prima: la squadra ha finito e aspetta di sapere dove andare
+    items(em.richieste.filter { it.aperta() }.sortedByDescending { it.s("tipo") == "rientro" }, key = { "r" + it.s("id") }) { r ->
         val sq = em.squadra(r.s("sid"))
         val rosso = MaterialTheme.colorScheme.error
+        if (r.s("tipo") == "rientro") { RientroCard(em, r, sq); return@items }
         Scheda(rosso) {
             TestataScheda(ic("campana"), rosso, em.richLabel(r),
                 "${sq?.nome() ?: r.s("squadra")} · ${ora(r.n("t") ?: 0)} (${fa(r.n("t") ?: 0)})") {
@@ -58,6 +61,31 @@ internal fun LazyListScope.richiesteAperte(em: Em) {
                 Icon(ic("check"), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Presa in carico")
             }
         }
+    }
+}
+
+/** «<squadra> ha concluso»: il COC decide dove mandarla: prima la sede COC, poi le postazioni, poi un'altra emergenza (★ se la squadra è tra le consigliate). */
+@Composable
+private fun RientroCard(em: Em, r: JsonObject, sq: JsonObject?) {
+    val verde = Color(0xFF15803D)
+    val sid = r.s("id")
+    val allaSede = sq?.s("postazione_id") == "coc"
+    Scheda(verde) {
+        TestataScheda(ic("check"), verde, "${sq?.nome() ?: r.s("squadra")} ha concluso", "${ora(r.n("t") ?: 0)} · ${fa(r.n("t") ?: 0)} · ${em.nomePost(sq?.s("postazione_id"))}") {
+            if (sq != null && sq.s("telefono").isNotEmpty()) ChiamaBtn(sq.s("telefono"), "Chiama il capo di ${sq.nome()}")
+        }
+        Text("Dove la mandi?", fontWeight = FontWeight.Bold)
+        if (!allaSede) Button({ em.esegui { Emergenze.rientro(sid, "coc") } }, Modifier.fillMaxWidth()) { Icon(ic("casa"), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Rientra alla sede COC") }
+        OutlinedButton({
+            val suggerite = em.segnAperte.filter { g -> g.list("suggerimenti").any { it.s("sid") == sq?.s("id") } }.map { it.s("id") }.toSet()
+            val post = em.postazioni.filter { it.s("id") != "coc" && it.s("id") != sq?.s("postazione_id") }
+            val segn = em.segnAperte.filter { it.s("id") != sq?.s("postazione_id") }
+            em.mostra { c ->
+                ScegliDialog("Dove la mandi?",
+                    post.map { it.s("id") to "Postazione · ${it.s("nome")}" } + segn.map { it.s("id") to ((if (it.s("id") in suggerite) "★ " else "") + "${gcol(it.s("gravita")).nome} · ${it.segnNome()}") },
+                    onScelta = { dest -> em.esegui { Emergenze.rientro(sid, dest) }; em.avviso("Squadra mandata.") }, onChiudi = c)
+            }
+        }, Modifier.fillMaxWidth()) { Text(if (allaSede) "Manda in una postazione o su un'emergenza…" else "Oppure manda altrove…") }
     }
 }
 
@@ -215,6 +243,7 @@ private fun SquadraCard(em: Em, s: JsonObject) {
             }
             Column {
                 CAMPI_SQ.keys.forEach { k -> RigaCampo(CAMPI_SQ[k]!!, s.campo(k)) { em.modificaCampo(s, k) } }
+                RigaCampo("Turno", s.turnoRiga()) { modificaTurno(em, s) }
                 s.obj("gps")?.let { RigaCampo("GPS", "inviato ${fa(it.n("t") ?: 0)}" + (it.n("acc")?.takeIf { a -> a > 0 }?.let { a -> " · ±$a m" } ?: "")) }
             }
             PresenzeBox(em, s)
@@ -280,6 +309,9 @@ internal fun LazyListScope.cocPostazioni(em: Em, vaiAllaMappa: () -> Unit) {
                 (if (coc) "Sede COC · " else "") + if (dentro.isEmpty()) "nessuna squadra" else "${dentro.size} ${if (dentro.size == 1) "squadra" else "squadre"} · $persone ${if (persone == 1) "persona" else "persone"}") {
                 if (lat != null && lon != null) IconButton({ navigateTo(ctx, lat, lon, p.s("nome")) }) { Icon(ic("naviga"), "Naviga a ${p.s("nome")}", tint = MaterialTheme.colorScheme.primary) }
                 if (!coc) IconButton({ modificaPostazione(em, p) }) { Icon(ic("modifica"), "Modifica ${p.s("nome")}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            if (p.s("fdo").isNotEmpty()) Surface(Modifier.padding(start = 52.dp), color = Color(0xFF1E3A8A), contentColor = Color.White, shape = RoundedCornerShape(6.dp)) {
+                Text(p.s("fdo"), Modifier.padding(horizontal = 7.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }
             if (p.s("note").isNotEmpty()) Muted(p.s("note"), Modifier.padding(start = 52.dp))
             if (dentro.isNotEmpty()) Riquadro {
@@ -347,6 +379,7 @@ internal fun modificaPostazione(em: Em, p: JsonObject?, lat0: Double? = null, lo
     var lon by remember { mutableStateOf((p?.d("lon") ?: lon0)?.toString().orEmpty()) }
     var col by remember { mutableStateOf(p?.s("colore")?.ifEmpty { null } ?: COLORI[5]) }
     var icona by remember { mutableStateOf(p?.s("icona")?.ifEmpty { null } ?: "casa") }
+    var fdo by remember { mutableStateOf(p?.s("fdo").orEmpty()) }
     val ok = nome.isNotBlank() && lat.replace(',', '.').toDoubleOrNull() != null && lon.replace(',', '.').toDoubleOrNull() != null
     AlertDialog(
         onDismissRequest = chiudi, title = { Text(if (p == null) "Nuova postazione" else "Modifica postazione") },
@@ -357,6 +390,11 @@ internal fun modificaPostazione(em: Em, p: JsonObject?, lat0: Double? = null, lo
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(lat, { lat = it }, Modifier.weight(1f), label = { Text("Latitudine") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     OutlinedTextField(lon, { lon = it }, Modifier.weight(1f), label = { Text("Longitudine") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                }
+                Muted("Presidiata da")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(fdo.isEmpty(), { fdo = "" }, { Text("Nessuna") })
+                    FDO.forEach { f -> FilterChip(fdo == f, { fdo = f }, { Text(f) }) }
                 }
                 Muted("Colore")
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -381,7 +419,7 @@ internal fun modificaPostazione(em: Em, p: JsonObject?, lat0: Double? = null, lo
         confirmButton = {
             TextButton({
                 em.esegui {
-                    Emergenze.postazione(p?.s("id"), "nome" to nome, "note" to note, "lat" to lat.replace(',', '.').toDouble(), "lon" to lon.replace(',', '.').toDouble(), "colore" to col, "icona" to icona)
+                    Emergenze.postazione(p?.s("id"), "nome" to nome, "note" to note, "lat" to lat.replace(',', '.').toDouble(), "lon" to lon.replace(',', '.').toDouble(), "colore" to col, "icona" to icona, "fdo" to fdo)
                 }
                 chiudi()
             }, enabled = ok) { Text("Salva") }
@@ -422,6 +460,18 @@ internal fun LazyListScope.cocDati(em: Em) {
             Column(Modifier.padding(start = 52.dp)) {
                 if (k.isEmpty()) Muted("Nessun numero inserito.")
                 k.forEach { RigaCampo(it.s("nome").ifEmpty { "Numero" }, it.s("telefono")) }
+            }
+        }
+    }
+    item(key = "fdo") {
+        Scheda(padding = 14.dp) {
+            TestataScheda(ic("protezione"), Color(0xFF1E3A8A), "Forze dell'ordine", "Caserme e comandanti · li vede solo il COC") {
+                TextButton({ modificaDatoCoc(em, "fdo_contatti", "Contatti forze dell'ordine") }) { Text("Modifica") }
+            }
+            val k = c.list("fdo_contatti")
+            Column(Modifier.padding(start = 52.dp)) {
+                if (k.isEmpty()) Muted("Nessun contatto inserito.")
+                k.forEach { x -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { RigaCampo(x.s("nome").ifEmpty { "Numero" }, x.s("telefono")) }; if (x.s("telefono").isNotEmpty()) ChiamaBtn(x.s("telefono"), "Chiama ${x.s("nome")}") } }
             }
         }
     }
@@ -469,11 +519,12 @@ private fun modificaBlocco(em: Em, b: Blocco) = em.mostra { chiudi ->
 
 private fun modificaDatoCoc(em: Em, k: String, label: String) {
     val c = em.dati
-    val iniziale = if (k == "contatti") c.list("contatti").joinToString("\n") { (if (it.s("nome").isNotEmpty()) it.s("nome") + ": " else "") + it.s("telefono") } else c.s(k)
+    val elenco = k == "contatti" || k == "fdo_contatti"
+    val iniziale = if (elenco) c.list(k).joinToString("\n") { (if (it.s("nome").isNotEmpty()) it.s("nome") + ": " else "") + it.s("telefono") } else c.s(k)
     em.mostra { chiudi ->
-        CampoDialog(label, if (k == "contatti") "Uno per riga, nella forma «Nome: numero»." else "", iniziale, multiriga = true,
+        CampoDialog(label, if (elenco) "Uno per riga, nella forma «Nome: numero»." else "", iniziale, multiriga = true,
             onOk = { t ->
-                val v: Any = if (k == "contatti") t.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { l ->
+                val v: Any = if (elenco) t.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { l ->
                     val i = l.lastIndexOf(':')
                     buildJsonObject { put("nome", if (i < 0) "" else l.take(i).trim()); put("telefono", if (i < 0) l else l.drop(i + 1).trim()) }
                 } else t
@@ -513,7 +564,7 @@ internal fun LazyListScope.cocDiario(em: Em, filtroSq: String, onFiltro: (String
         Scheda(padding = 14.dp) {
             TestataScheda(ic("pericolo"), MaterialTheme.colorScheme.error, "Fine dell'evento", "Azzera diario, messaggi, richieste e presenze dopo averne salvato una copia sul server. Squadre e postazioni restano.")
             OutlinedButton({
-                em.mostra { c -> ConfermaDialog("Concludi evento", "Azzerare diario, messaggi, richieste e presenze? Il server ne tiene una copia.", "Concludi", true, { em.esegui { Emergenze.concludiEvento() } }, c) }
+                em.mostra { c -> ConfermaDialog("Concludi evento", "Azzerare diario, messaggi, richieste e presenze, archiviare tutte le squadre ed eliminare le postazioni (il COC resta)? Il server ne tiene una copia.", "Concludi", true, { em.esegui { Emergenze.concludiEvento() } }, c) }
             }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))) { Text("Concludi evento") }
         }

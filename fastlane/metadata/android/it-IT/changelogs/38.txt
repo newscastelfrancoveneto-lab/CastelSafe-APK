@@ -1,0 +1,1 @@
+Emergenze: il COC inserisce e gestisce le emergenze dei cittadini, le squadre rientrano dove decide il COC, turni delle squadre, colori per daltonici e concludi evento che archivia le squadre ed elimina le postazioni.

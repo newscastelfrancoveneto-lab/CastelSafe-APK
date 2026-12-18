@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -143,6 +144,7 @@ private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () 
     var noti by remember { mutableStateOf<Set<String>?>(null) } // richieste (COC) o messaggi (squadra) già visti
     var wizard by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var guidaVista by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { coloriDaltonici = AppSettings.daltonici }
 
     suspend fun carica() {
         runCatching { Emergenze.stato() }
@@ -153,9 +155,10 @@ private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () 
                     else it.list("messaggi").filter { m -> m["letto"].let { l -> l == null || l is kotlinx.serialization.json.JsonNull } }).map { x -> x.s("id") }
                 val nuovi = noti?.let { n -> ids.filter { x -> x !in n } }.orEmpty()
                 noti = noti.orEmpty() + ids
+                val rientri = if (coc) it.list("richieste").filter { r -> r.s("id") in nuovi && r.s("tipo") == "rientro" }.map { r -> r.s("squadra") } else emptyList()
                 if (nuovi.isNotEmpty()) {
                     suonaAvviso(ctx)
-                    scope.launch { snack.showSnackbar(if (coc) (if (nuovi.size == 1) "Nuova richiesta da una squadra" else "${nuovi.size} nuove richieste dalle squadre") else "Nuovo messaggio dal COC") }
+                    scope.launch { snack.showSnackbar(if (rientri.isNotEmpty()) "${rientri.joinToString(", ")}: intervento concluso, decidi dove mandarla" else if (coc) (if (nuovi.size == 1) "Nuova richiesta da una squadra" else "${nuovi.size} nuove richieste dalle squadre") else "Nuovo messaggio dal COC") }
                 }
                 // primo accesso di una squadra senza dati: si parte guidati, come sul web
                 val s0 = it.list("squadre").firstOrNull()
@@ -191,16 +194,21 @@ private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () 
             if (em == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else {
-                val voci = if (em.coc) listOf("Squadre", "Postazioni", "COC", "Diario", "Mappa") else listOf("La squadra", "Mappa")
+                val voci = if (em.coc) listOf("Emergenze", "Squadre", "Postazioni", "COC", "Diario", "Mappa") else listOf("La squadra", "Mappa")
                 val t = tab.coerceIn(0, voci.lastIndex)
                 Box(Modifier.weight(1f).clipToBounds()) { key(t) {
                     if (voci[t] == "Mappa") {
-                        MappaEm(em) { lat, lon -> modificaPostazione(em, null, lat, lon) }
+                        MappaEm(em) { lat, lon ->
+                            // tenendo premuto sulla mappa: una postazione o un'emergenza
+                            em.mostra { c -> ScegliDialog("Cosa aggiungi qui?", listOf("segn" to "Emergenza (una segnalazione)", "post" to "Postazione"),
+                                onScelta = { v -> if (v == "segn") nuovaEmergenza(em, lat, lon) else modificaPostazione(em, null, lat, lon) }, onChiudi = c) }
+                        }
                     } else {
                         PullToRefreshBox(carico, { scope.launch { carico = true; carica(); carico = false } }, Modifier.fillMaxSize()) {
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 if (em.coc) richiesteAperte(em)
                                 when (voci[t]) {
+                                    "Emergenze" -> cocEmergenze(em) { tab = voci.lastIndex; em.avviso("Tieni premuto sulla mappa nel punto dell'emergenza.") }
                                     "Squadre" -> cocSquadre(em, filtro) { filtro = it }
                                     "Postazioni" -> cocPostazioni(em) { tab = voci.lastIndex; em.avviso("Tieni premuto sulla mappa dove vuoi la postazione.") }
                                     "COC" -> cocDati(em)
@@ -216,7 +224,8 @@ private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () 
                     voci.forEachIndexed { i, v ->
                         NavigationBarItem(t == i, { tab = i },
                             icon = {
-                                if (v == "Squadre" && aperte > 0) BadgedBox({ Badge { Text("$aperte") } }) { Icon(ic(iconaTab(v)), null, Modifier.size(24.dp)) } else Icon(ic(iconaTab(v)), null, Modifier.size(24.dp))
+                                if (v == "Emergenze" && em.segnAperte.isNotEmpty()) BadgedBox({ Badge(containerColor = if (em.segnAperte.any { it.s("gravita") == "rosso" }) Color(0xFFDC2626) else MaterialTheme.colorScheme.secondary) { Text("${em.segnAperte.size}") } }) { Icon(ic(iconaTab(v)), null, Modifier.size(24.dp)) }
+                                else if (v == "Squadre" && aperte > 0) BadgedBox({ Badge { Text("$aperte") } }) { Icon(ic(iconaTab(v)), null, Modifier.size(24.dp)) } else Icon(ic(iconaTab(v)), null, Modifier.size(24.dp))
                             },
                             label = { Text(v, maxLines = 1) })
                     }
@@ -230,6 +239,6 @@ private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () 
 }
 
 private fun iconaTab(v: String): String = when (v) {
-    "Postazioni" -> "pin"; "Squadre" -> "raccolta"; "COC" -> "phone"
+    "Emergenze" -> "pericolo"; "Postazioni" -> "pin"; "Squadre" -> "raccolta"; "COC" -> "phone"
     "Diario" -> "doc"; "Mappa" -> "mappa"; else -> "persona"
 }

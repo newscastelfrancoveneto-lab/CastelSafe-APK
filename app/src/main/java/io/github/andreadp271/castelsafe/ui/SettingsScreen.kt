@@ -137,6 +137,14 @@ fun SettingsScreen(nav: Nav) {
                     else "Bordeaux CastelSafe, come la versione web",
                 )
                 Choice(AppSettings.Palette.entries, palette, { it.label }) { AppSettings.setPalette(it) }
+                Divider()
+                var dalt by remember { mutableStateOf(AppSettings.daltonici) }
+                Item(
+                    painterResource(R.drawable.ic_set_palette), SetColors.look, "Colori delle emergenze per daltonismo",
+                    "Tonalità distinguibili anche senza vedere rosso e verde, con la lettera sul segnaposto",
+                    trailing = { Switch(dalt, { AppSettings.daltonici = it; coloriDaltonici = it; dalt = it }) },
+                    onClick = { AppSettings.daltonici = !dalt; coloriDaltonici = !dalt; dalt = !dalt },
+                )
             }
 
             Group("Generale") {

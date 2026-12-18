@@ -98,7 +98,13 @@ internal class Em(
             dati.d("sede_lat")?.let { put("lat", it) }; dati.d("sede_lon")?.let { put("lon", it) }; put("colore", "#ff6600")
         }) + st.list("postazioni")
     }
+    val segnalazioni get() = st.list("segnalazioni")
+    /** Emergenze aperte, le più gravi per prime, poi le più recenti. */
+    val segnAperte get() = segnalazioni.filter { it.s("stato") == "aperta" }
+        .sortedWith(compareBy({ ORD_GRAV.indexOf(it.s("gravita")) }, { -(it.n("t") ?: 0) }))
+    /** Postazione, sede COC o emergenza aperta: una squadra può avere come destinazione una qualsiasi di queste. */
     fun postazione(id: String?) = postazioni.firstOrNull { it.s("id") == id }
+        ?: segnalazioni.firstOrNull { it.s("id") == id && id != null }?.comeDestinazione()
     fun nomePost(id: String?) = postazione(id)?.s("nome") ?: "senza postazione"
 }
 
@@ -229,7 +235,7 @@ internal fun Em.cambiaPostazione(s: JsonObject) {
 }
 
 private fun Em.cambiaPostazioneDialog(s: JsonObject) = mostra { chiudi ->
-    ScegliDialog("Postazione", listOf("" to "Senza postazione") + postazioni.map { it.s("id") to it.s("nome") }, s.s("postazione_id"),
+    ScegliDialog("Postazione", listOf("" to "Senza postazione") + postazioni.map { it.s("id") to it.s("nome") } + segnAperte.map { it.s("id") to "${gcol(it.s("gravita")).nome} · ${it.segnNome()}" }, s.s("postazione_id"),
         { v ->
             if (coc) esegui { Emergenze.squadra(s.s("id"), "postazione_id" to v.ifEmpty { null }) }
             else if (v != s.s("postazione_id")) mostra { c2 -> // la squadra non si sposta da sola: chiede al COC, con il motivo
@@ -238,7 +244,7 @@ private fun Em.cambiaPostazioneDialog(s: JsonObject) = mostra { chiudi ->
                     onOk = { t -> esegui { Emergenze.miaSquadra("postazione_id" to v.ifEmpty { null }, "motivo" to t) } }, onChiudi = c2)
             }
         }, chiudi,
-        postazioni.associate { it.s("id") to it.s("note") })
+        postazioni.associate { it.s("id") to it.s("note") } + segnAperte.associate { it.s("id") to "Emergenza" })
 }
 
 /** Titolo di una richiesta: il cambio postazione dice anche dove. */

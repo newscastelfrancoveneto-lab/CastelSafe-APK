@@ -4,6 +4,8 @@ package io.github.andreadp271.castelsafe.data
 data class SchedaSquadra(
     val id: String, val provenienza: String, val capo: String, val telefono: String,
     val membri: List<String>, val mezzi: List<String>, val attrezzi: List<String>,
+    /** Giorni di impiego (AAAA-MM-GG, il modulo non ha le ore: le imposta il COC); vuoti se non si leggono. */
+    val impiegoDal: String = "", val impiegoAl: String = "",
 ) {
     /** Nome proposto per la squadra: l'associazione senza il resto, oppure «Squadra <numero>». */
     val nome get() = provenienza.split(" - ")[0].ifEmpty { "Squadra $id" }
@@ -68,6 +70,9 @@ object SchedaRegione {
             val t = targa.find(v)?.value
             if (t != null) mezzi.add((v.replaceFirst(t, " ") + " " + t).replace(Regex("""\s+"""), " ").trim()) else attrezzi.add(v)
         }
-        return SchedaSquadra(id, provenienza, pc?.first ?: capoRaw, telefono, persone.map { it.first }, mezzi, attrezzi)
+        // giorni di impiego: le date «gg/mm/aaaa» delle righe delle persone (come leggiScheda() del web)
+        val giorni = r.filter { rigaPersona.containsMatchIn(piatta(it)) }.flatMap { Regex("""\b\d{2}/\d{2}/\d{4}\b""").findAll(piatta(it)).map { m -> m.value } }
+            .map { it.split("/").reversed().joinToString("-") }.sorted()
+        return SchedaSquadra(id, provenienza, pc?.first ?: capoRaw, telefono, persone.map { it.first }, mezzi, attrezzi, giorni.firstOrNull().orEmpty(), giorni.lastOrNull().orEmpty())
     }
 }

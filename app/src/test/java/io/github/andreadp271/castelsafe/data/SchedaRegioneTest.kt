@@ -53,6 +53,8 @@ class SchedaRegioneTest {
         assertEquals(listOf("Bianchi Luca", "Rossi Mario", "Verdi Anna", "Neri Paolo", "De Gialli Rosa", "Russo Gino"), s.membri)
         assertEquals("Rossi Mario", s.capo)
         assertEquals("3331234567", s.telefono)
+        assertEquals("2026-12-10", s.impiegoDal) // il modulo ha solo i giorni, non le ore
+        assertEquals("2026-12-10", s.impiegoAl)
     }
 
     // celle strette (dati inventati): l'anno della data, l'ultima lettera del codice fiscale e i nomi lunghi vanno a capo
