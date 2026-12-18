@@ -1,0 +1,1 @@
+Notifiche: nuova voce Temporali, con giallo, arancione e rosso scelti uno per uno, e l'avviso informativo per le celle forti entro 30 km, spento di default.

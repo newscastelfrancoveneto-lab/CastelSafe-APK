@@ -154,6 +154,16 @@ fun NotificheScreen(nav: Nav) {
                 }
             }
 
+            item { SectionTitle("Temporali") }
+            item {
+                v
+                Panel(padding = 0.dp) {
+                    VoceRow(s, Voce.TEMPORALI, "Celle temporalesche in avvicinamento, dal radar") { editing = Voce.TEMPORALI }
+                    HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    VoceRow(s, Voce.TEMPORALI_INFO, "Cella forte entro 30 km, più in anticipo ma meno certo") { editing = Voce.TEMPORALI_INFO }
+                }
+            }
+
             item { SectionTitle("Allarme sonoro") }
             item {
                 v

@@ -37,6 +37,7 @@ enum class Categoria(val key: String, val titolo: String, val descrizione: Strin
     SENSORI("sensori", "Sensori ARPAV", "Livelli dei fiumi, pioggia, vento e temperatura oltre le soglie"),
     AVVISI("avvisi", "Avvisi e chiusure", "Nuove chiusure di strade e aree, divieti e pericoli"),
     COMUNICAZIONI("comunicazioni", "Comunicazioni", "Messaggi diretti della Protezione Civile e altri avvisi"),
+    TEMPORALI("temporali", "Temporali", "Celle temporalesche in avvicinamento a Castelfranco Veneto, dal radar"),
 }
 
 /** Come avvisare per un certo livello. */
@@ -62,6 +63,7 @@ data class Voce(val key: String, val categoria: Categoria, val titolo: String, v
         }
         Categoria.AVVISI -> "Ogni nuova chiusura o divieto"
         Categoria.COMUNICAZIONI -> "Ogni messaggio della Protezione Civile"
+        Categoria.TEMPORALI -> if (key == "temporali_info") "Cella forte entro 30 km (informativo, meno certo)" else "Temporale ${l.label.lowercase()}"
     }
 
     companion object {
@@ -69,6 +71,9 @@ data class Voce(val key: String, val categoria: Categoria, val titolo: String, v
         val ALLERTA = Voce("allerta", Categoria.ALLERTA, "Allerta meteo", livelli4)
         val AVVISI = Voce("avvisi", Categoria.AVVISI, "Avvisi e chiusure", listOf(Level.NESSUNO))
         val COMUNICAZIONI = Voce("comunicazioni", Categoria.COMUNICAZIONI, "Comunicazioni", listOf(Level.NESSUNO))
+        val TEMPORALI = Voce("temporali", Categoria.TEMPORALI, "Temporali in arrivo", listOf(Level.ROSSO, Level.ARANCIONE, Level.GIALLO))
+        /** Avviso più anticipato ma meno certo: spento di default. */
+        val TEMPORALI_INFO = Voce("temporali_info", Categoria.TEMPORALI, "Temporali: avviso informativo", listOf(Level.NESSUNO))
 
         fun sensore(stazione: String, tipo: String): Voce {
             val id = stazione.padStart(4, '0')
@@ -78,7 +83,7 @@ data class Voce(val key: String, val categoria: Categoria, val titolo: String, v
         /** I dati notificati dal server, stazione per stazione. */
         fun sensori(): List<Voce> = Stations.all.filter { it.monitored }.flatMap { st -> Stations.sensoriNotificati(st.id).map { sensore(st.id, it) } }
 
-        fun tutte(): List<Voce> = listOf(ALLERTA) + sensori() + listOf(AVVISI, COMUNICAZIONI)
+        fun tutte(): List<Voce> = listOf(ALLERTA) + sensori() + listOf(AVVISI, COMUNICAZIONI, TEMPORALI, TEMPORALI_INFO)
     }
 }
 
@@ -114,6 +119,8 @@ object Classifier {
                 Classificata(Categoria.SENSORI, livello(item.title), rientro, parts.getOrNull(1), parts.getOrNull(2))
             }
             tag.startsWith("closure") -> Classificata(Categoria.AVVISI, Level.NESSUNO, false)
+            tag.startsWith("temporale-info") -> Classificata(Categoria.TEMPORALI, Level.NESSUNO, false)
+            tag.startsWith("temporale-") -> Classificata(Categoria.TEMPORALI, livello(item.title), false)
             else -> Classificata(Categoria.COMUNICAZIONI, livello(item.title), false)
         }
     }
@@ -125,6 +132,7 @@ class NotifySettings(context: Context) {
 
     private fun default(v: Voce, l: Level): Modo = when {
         v.categoria == Categoria.AVVISI -> Modo.SILENZIOSA
+        v.key == Voce.TEMPORALI_INFO.key -> Modo.NO
         l == Level.VERDE -> Modo.SILENZIOSA     // rientri e bollettini senza allerta
         else -> Modo.SUONO
     }
@@ -146,6 +154,8 @@ class NotifySettings(context: Context) {
         }
         Categoria.AVVISI -> Voce.AVVISI to Level.NESSUNO
         Categoria.COMUNICAZIONI -> Voce.COMUNICAZIONI to Level.NESSUNO
+        Categoria.TEMPORALI -> if (c.livello == Level.NESSUNO) Voce.TEMPORALI_INFO to Level.NESSUNO
+            else Voce.TEMPORALI to (if (c.livello <= Level.VERDE) Level.GIALLO else c.livello)
     }
 
     /** Modo effettivo per una notifica: l'allarme fuori dalla sua fascia oraria diventa una notifica con suono. */
@@ -512,6 +522,7 @@ object Notifier {
             Categoria.SENSORI -> c.stazione?.let { "stazione/$it" } ?: "sensori"
             Categoria.AVVISI -> "avvisi"
             Categoria.COMUNICAZIONI -> "avvisi"
+            Categoria.TEMPORALI -> "avvisi"
         }
     }
 
