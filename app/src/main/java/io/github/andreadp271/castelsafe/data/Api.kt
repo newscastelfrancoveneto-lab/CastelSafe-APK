@@ -151,6 +151,7 @@ object Api {
                 val o = f.jsonObject
                 val p = o["properties"]?.jsonObject ?: JsonObject(emptyMap())
                 fun str(k: String) = p[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val giornaliera = p["daily"]?.jsonPrimitive?.contentOrNull == "true"
                 val forme = mutableListOf<List<Pair<Double, Double>>>()
                 val punti = mutableListOf<Pair<Double, Double>>()
                 o["geometry"]?.let { collectGeometry(it, forme, punti) }
@@ -161,8 +162,13 @@ object Api {
                     aree = (p["osmNames"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty(),
                     inizio = Chiusura.dataOra(str("startDate"), str("startTime"), LocalTime.MIN),
                     fine = Chiusura.dataOra(str("endDate"), str("endTime"), LocalTime.of(23, 59)),
-                    inizioTesto = listOf(itDate(str("startDate")), str("startTime")).filter { it.isNotBlank() }.joinToString(" "),
-                    fineTesto = listOf(itDate(str("endDate")), str("endTime")).filter { it.isNotBlank() }.joinToString(" "),
+                    // fascia giornaliera: «dal 12/12/2026 al 19/12/2026, ogni giorno dalle 08:00 alle 10:00»
+                    inizioTesto = if (giornaliera) itDate(str("startDate")) else listOf(itDate(str("startDate")), str("startTime")).filter { it.isNotBlank() }.joinToString(" "),
+                    fineTesto = if (giornaliera) "${itDate(str("endDate"))}, ogni giorno dalle ${str("startTime").ifBlank { "00:00" }} alle ${str("endTime").ifBlank { "23:59" }}"
+                        else listOf(itDate(str("endDate")), str("endTime")).filter { it.isNotBlank() }.joinToString(" "),
+                    giornaliera = giornaliera,
+                    daOra = runCatching { LocalTime.parse(str("startTime")) }.getOrDefault(LocalTime.MIN),
+                    aOra = runCatching { LocalTime.parse(str("endTime")) }.getOrDefault(LocalTime.of(23, 59)),
                     forme = forme,
                     punti = punti,
                 )

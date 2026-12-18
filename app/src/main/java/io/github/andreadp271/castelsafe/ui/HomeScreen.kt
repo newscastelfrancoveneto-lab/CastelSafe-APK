@@ -45,6 +45,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.foundation.horizontalScroll
@@ -113,10 +114,18 @@ fun HomeScreen(nav: Nav) {
 
     // permesso notifiche (Android 13+): chiesto una volta, poi gestibile da Altro > Notifiche
     var askNotif by remember { mutableStateOf(!Notifier.canNotify(ctx)) }
+    // La Home sta sotto il benvenuto: se i permessi si danno lì (o nelle impostazioni di Android) il banner va aggiornato al ritorno
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && Notifier.canNotify(ctx)) askNotif = false }
+        lifecycle.addObserver(obs)
+        this.onDispose { lifecycle.removeObserver(obs) }
+    }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { askNotif = !it }
 
     Column(Modifier.fillMaxSize()) {
         Bar("CastelSafe", "Castelfranco Veneto", actions = {
+            IconButton(onClick = { nav.go("accesso") }) { Icon(Icons.Filled.AdminPanelSettings, "Accesso per COC, squadre e amministrazione", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             IconButton(onClick = { nav.go("contatti") }) { Icon(Icons.Filled.Call, "Numeri di emergenza", tint = MaterialTheme.colorScheme.primary) }
         })
         PullToRefreshBox(

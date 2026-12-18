@@ -1,0 +1,1 @@
+Nuovo wizard iniziale passo per passo, che aiuta anche a impostare le notifiche. Accesso unico per squadre, COC e amministrazione, con area admin nell'app: notifiche manuali, diagnostica e chiusure (anche con mappa, tratti parziali e immagine da condividere). Chiusure a fascia oraria giornaliera. I livelli della mappa si ricordano.

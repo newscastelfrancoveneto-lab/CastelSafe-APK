@@ -317,7 +317,7 @@ private fun VoceRow(s: NotifySettings, voce: Voce, sottotitolo: String? = null, 
 }
 
 @Composable
-private fun ModoPill(m: Modo) {
+internal fun ModoPill(m: Modo) {
     val (bg, fg) = when (m) {
         Modo.NO -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
         Modo.SILENZIOSA -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
@@ -328,6 +328,32 @@ private fun ModoPill(m: Modo) {
         m.breve, Modifier.background(bg, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
         color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
     )
+}
+
+/** Un selettore del modo per ogni livello della voce. Legge i valori da [s] a ogni ridisegno: chi lo usa deve ridisegnarsi dopo [onSet]. */
+@Composable
+internal fun ModiVoce(s: NotifySettings, voce: Voce, tick: Int = 0, onSet: (Level, Modo) -> Unit) {
+    voce.livelli.forEach { l -> SceltaModo(l, voce.etichetta(l), s.modo(voce, l)) { onSet(l, it) } }
+}
+
+/** Titolo del livello e i quattro modi tra cui scegliere. */
+@Composable
+internal fun SceltaModo(l: Level, titolo: String, modo: Modo, onSet: (Modo) -> Unit) {
+    Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (l != Level.NESSUNO) { LevelDot(l, 12.dp); Hspace(8.dp) }
+        Text(titolo, fontWeight = FontWeight.Medium)
+    }
+    // l'allarme ha senso per i peggioramenti, non per i rientri
+    val modi = if (l == Level.VERDE) Modo.entries.filter { it != Modo.ALLARME } else Modo.entries
+    // lo stato è qui: la scelta si vede subito, anche se chi ci contiene non si ridisegna; un valore nuovo da fuori (es. «Uguale per tutti») lo sostituisce
+    var scelto by remember(modo) { mutableStateOf(modo) }
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        modi.forEachIndexed { i, m ->
+            SegmentedButton(scelto == m, { scelto = m; onSet(m) }, SegmentedButtonDefaults.itemShape(i, modi.size), icon = {}) {
+                Text(m.breve, maxLines = 1, fontSize = 13.sp)
+            }
+        }
+    }
 }
 
 /** Foglio di modifica: un selettore per ogni livello della voce. */
@@ -342,21 +368,7 @@ private fun VoceEditor(s: NotifySettings, voce: Voce, onChange: () -> Unit, onCl
         v
         Text(voce.titolo, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         stazione?.let { Muted("${it.name} · ${it.subtitle}") }
-        voce.livelli.forEach { l ->
-            Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (l != Level.NESSUNO) { LevelDot(l, 12.dp); Hspace(8.dp) }
-                Text(voce.etichetta(l), fontWeight = FontWeight.Medium)
-            }
-            // l'allarme ha senso per i peggioramenti, non per i rientri
-            val modi = if (l == Level.VERDE) Modo.entries.filter { it != Modo.ALLARME } else Modo.entries
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                modi.forEachIndexed { i, m ->
-                    SegmentedButton(s.modo(voce, l) == m, { set(l, m) }, SegmentedButtonDefaults.itemShape(i, modi.size), icon = {}) {
-                        Text(m.breve, maxLines = 1, fontSize = 13.sp)
-                    }
-                }
-            }
-        }
+        ModiVoce(s, voce, v) { l, m -> set(l, m) }
 
         if (voce.livelli.size > 1) {
             Text("Scelte rapide", Modifier.padding(top = 18.dp), fontWeight = FontWeight.Medium)
@@ -400,7 +412,7 @@ private fun copia(s: NotifySettings, da: Voce, a: List<Voce>) {
 }
 
 @Composable
-private fun StatusLine(ok: Boolean, text: String) {
+internal fun StatusLine(ok: Boolean, text: String) {
     Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         LevelDot(if (ok) Level.VERDE else Level.ARANCIONE, 10.dp)
         Hspace(8.dp)
@@ -409,15 +421,15 @@ private fun StatusLine(ok: Boolean, text: String) {
 }
 
 @Composable
-private fun CheckRow(checked: Boolean, label: String, onChange: (Boolean) -> Unit) {
+internal fun CheckRow(checked: Boolean, label: String, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked, onChange)
         Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
-private fun hm(m: Int) = "%02d:%02d".format(m / 60, m % 60)
+internal fun hm(m: Int) = "%02d:%02d".format(m / 60, m % 60)
 
-private fun pickTime(ctx: android.content.Context, current: Int, onPick: (Int) -> Unit) {
+internal fun pickTime(ctx: android.content.Context, current: Int, onPick: (Int) -> Unit) {
     TimePickerDialog(ctx, { _, h, min -> onPick(h * 60 + min) }, current / 60, current % 60, true).show()
 }

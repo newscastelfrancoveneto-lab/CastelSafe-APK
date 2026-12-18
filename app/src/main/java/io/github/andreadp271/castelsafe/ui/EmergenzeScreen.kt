@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.andreadp271.castelsafe.data.Admin
 import io.github.andreadp271.castelsafe.data.AppSettings
 import io.github.andreadp271.castelsafe.data.Emergenze
 import com.journeyapps.barcodescanner.ScanContract
@@ -46,14 +47,19 @@ fun EmergenzeScreen(nav: Nav) {
     if (entrato) EmergenzeStato(nav::back, onEsci = { entrato = false }, onLogout = { scope.launch { Emergenze.logout(); entrato = false } })
     else Column(Modifier.fillMaxSize()) {
         Bar("Gestione emergenze", "Portale COC e squadre", onBack = nav::back)
-        EmergenzeLogin(onEntrato = { entrato = true })
+        EmergenzeLogin(onEntrato = { entrato = true }, onAdmin = { nav.go("admin") })
     }
 }
 
+/** Accesso unico: squadra (QR o codice) oppure utente e password: utente «coc» per il COC, qualsiasi altro è l'admin. */
 @Composable
-private fun EmergenzeLogin(onEntrato: () -> Unit) {
+internal fun EmergenzeLogin(onEntrato: () -> Unit, onAdmin: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var coc by remember { mutableStateOf(false) }
+    var ruolo by remember { mutableIntStateOf(0) } // 0 squadra, 1 COC o admin
+    val gestione = ruolo == 1
+    var utente by remember { mutableStateOf("") }
+    val coc = gestione && utente.trim().equals("coc", ignoreCase = true)
+    val admin = gestione && utente.isNotBlank() && !coc
     var segreto by remember { mutableStateOf("") }
     var vedi by remember { mutableStateOf(false) } // occhio: password in chiaro
     var errore by remember { mutableStateOf<String?>(null) }
@@ -61,11 +67,11 @@ private fun EmergenzeLogin(onEntrato: () -> Unit) {
     fun entra(daQr: String? = null) {
         val chi = if (daQr != null) false else coc
         val cosa = daQr ?: segreto
-        if (cosa.isBlank() || attesa) return
+        if (cosa.isBlank() || attesa || (gestione && daQr == null && utente.isBlank())) return
         attesa = true
         scope.launch {
-            runCatching { Emergenze.login(chi, cosa) }
-                .onSuccess { onEntrato() }
+            runCatching { if (admin && daQr == null) Admin.login(utente, cosa) else Emergenze.login(chi, cosa) }
+                .onSuccess { if (admin && daQr == null) onAdmin() else onEntrato() }
                 .onFailure { errore = (if (daQr != null) "QR letto, ma l'accesso non è riuscito: " else "") + (it.message ?: "Accesso non riuscito") }
             attesa = false
         }
@@ -74,15 +80,15 @@ private fun EmergenzeLogin(onEntrato: () -> Unit) {
     fun daTesto(testo: String?) {
         if (testo == null) return
         val c = codiceDaQr(testo)
-        if (c == null) { coc = false; errore = "Questo QR non è un invito per una squadra."; return }
-        coc = false; segreto = c; errore = null
+        if (c == null) { ruolo = 0; errore = "Questo QR non è un invito per una squadra."; return }
+        ruolo = 0; segreto = c; errore = null
         entra(c)
     }
     val scanner = rememberLauncherForActivityResult(ScanContract()) { r -> daTesto(r.contents) }
     val foto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
             val t = withContext(Dispatchers.Default) { leggiQrDaFoto(ctx, uri) }
-            if (t == null) { coc = false; errore = "Nessun QR trovato nella foto: riprova con un'immagine più nitida." } else daTesto(t)
+            if (t == null) { ruolo = 0; errore = "Nessun QR trovato nella foto: riprova con un'immagine più nitida." } else daTesto(t)
         }
     }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(screenPadding)) {
@@ -90,12 +96,12 @@ private fun EmergenzeLogin(onEntrato: () -> Unit) {
             TestataScheda(ic("protezione"), MaterialTheme.colorScheme.primary, "Accesso riservato", "Per il COC e per le squadre di protezione civile")
             Spacer(Modifier.height(16.dp))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf(false to "Squadra", true to "COC").forEachIndexed { i, (v, label) ->
-                    SegmentedButton(coc == v, { coc = v; segreto = ""; errore = null }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
+                listOf("Squadra", "COC / Admin").forEachIndexed { i, label ->
+                    SegmentedButton(ruolo == i, { ruolo = i; segreto = ""; utente = ""; errore = null }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
                 }
             }
             Spacer(Modifier.height(12.dp))
-            if (!coc) {
+            if (!gestione) {
                 Button({
                     scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Inquadra il QR d'invito della squadra")
                         .setBeepEnabled(false).setOrientationLocked(false))
@@ -107,23 +113,28 @@ private fun EmergenzeLogin(onEntrato: () -> Unit) {
                 }
                 Muted("oppure scrivi il codice", Modifier.fillMaxWidth().padding(vertical = 4.dp))
             }
+            if (gestione) OutlinedTextField(
+                utente, { utente = it; errore = null }, Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                label = { Text("Utente") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next),
+            )
             OutlinedTextField(
                 segreto, { segreto = it; errore = null }, Modifier.fillMaxWidth(),
-                label = { Text(if (coc) "Password del COC" else "Codice della squadra") }, singleLine = true,
-                visualTransformation = if (coc && !vedi) PasswordVisualTransformation() else VisualTransformation.None,
-                trailingIcon = if (coc) { {
+                label = { Text(if (gestione) "Password" else "Codice della squadra") }, singleLine = true,
+                visualTransformation = if (ruolo != 0 && !vedi) PasswordVisualTransformation() else VisualTransformation.None,
+                trailingIcon = if (ruolo != 0) { {
                     IconButton({ vedi = !vedi }) {
                         Icon(if (vedi) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (vedi) "Nascondi la password" else "Mostra la password")
                     }
                 } } else null,
-                keyboardOptions = KeyboardOptions(capitalization = if (coc) KeyboardCapitalization.None else KeyboardCapitalization.Characters, imeAction = ImeAction.Go),
+                keyboardOptions = KeyboardOptions(capitalization = if (ruolo != 0) KeyboardCapitalization.None else KeyboardCapitalization.Characters, imeAction = ImeAction.Go),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { entra() }),
                 isError = errore != null,
-                supportingText = { Text(errore ?: if (coc) "La password della sala operativa." else "Il codice di 6 caratteri ricevuto con l'invito.") },
+                supportingText = if (gestione && errore == null) null else { { Text(errore ?: "Il codice di 6 caratteri ricevuto con l'invito.") } },
             )
             Spacer(Modifier.height(8.dp))
-            (if (coc) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()).let { col ->
-            Button({ entra() }, Modifier.fillMaxWidth(), enabled = segreto.isNotBlank() && !attesa, colors = col) { Text(if (attesa) "Accesso…" else "Entra") } }
+            (if (gestione) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()).let { col ->
+            Button({ entra() }, Modifier.fillMaxWidth(), enabled = segreto.isNotBlank() && (!gestione || utente.isNotBlank()) && !attesa, colors = col) { Text(if (attesa) "Accesso…" else "Entra") } }
         }
     }
 }

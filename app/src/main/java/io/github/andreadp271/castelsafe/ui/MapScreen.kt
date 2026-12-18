@@ -104,7 +104,8 @@ object MapFocus {
     val target = MutableStateFlow<Target?>(null)
     var lastCenter: GeoPoint? = null
     var lastZoom: Double = 14.0
-    val layers = MutableStateFlow(Layer.entries.toSet())
+    val layers = MutableStateFlow(Layer.entries.filter { it.name !in io.github.andreadp271.castelsafe.data.AppSettings.layersOff }.toSet())
+    fun setLayers(v: Set<Layer>) { layers.value = v; io.github.andreadp271.castelsafe.data.AppSettings.layersOff = Layer.entries.filter { it !in v }.map { it.name }.toSet() }
     /** Radar precipitazioni attivo (si accende anche dal meteo). */
     val radar = MutableStateFlow(false)
     /** Sfondo satellitare al posto della mappa stradale. */
@@ -468,10 +469,10 @@ private fun LayerMenu(layers: Set<Layer>, radarOn: Boolean, base: String, onClos
                     Text(section.uppercase(), Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp), style = MaterialTheme.typography.labelSmall, letterSpacing = 0.6.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                 }
                 Row(
-                    Modifier.fillMaxWidth().clickable { MapFocus.layers.value = if (l in layers) layers - l else layers + l }.padding(horizontal = 8.dp),
+                    Modifier.fillMaxWidth().clickable { MapFocus.setLayers(if (l in layers) layers - l else layers + l) }.padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(l in layers, { MapFocus.layers.value = if (it) layers + l else layers - l })
+                    Checkbox(l in layers, { MapFocus.setLayers(if (it) layers + l else layers - l) })
                     Box(
                         Modifier.size(width = 18.dp, height = if (l.area) 14.dp else 6.dp)
                             .background(if (l.area) l.swatch.copy(alpha = 0.25f) else l.swatch, RoundedCornerShape(3.dp))

@@ -55,6 +55,16 @@ object AppSettings {
         get() = prefs.getString("map_base", null) ?: if (prefs.getBoolean("map_sat", false)) "satellite" else "stradale"
         set(v) = prefs.edit().putString("map_base", v).apply()
 
+    /** Livelli della mappa spenti dall'utente (nomi di Layer), ricordati tra un avvio e l'altro. Il radar non c'è: riparte sempre spento. */
+    var layersOff: Set<String>
+        get() = prefs.getStringSet("layers_off", emptySet()).orEmpty()
+        set(v) = prefs.edit().putStringSet("layers_off", v).apply()
+
+    /** Categorie OSM nascoste nell'editor delle chiusure (come la pagina admin: le strade in costruzione partono nascoste). */
+    var osmNascoste: Set<String>
+        get() = prefs.getStringSet("osm_nascoste", setOf("cantiere")).orEmpty()
+        set(v) = prefs.edit().putStringSet("osm_nascoste", v).apply()
+
     /** Sfondo della mappa del gestionale emergenze (a parte, come nel web). */
     var emBase: String
         get() = prefs.getString("em_base", null) ?: if (prefs.getBoolean("em_sat", false)) "satellite" else "stradale"
@@ -83,6 +93,11 @@ object AppSettings {
     var daltonici: Boolean
         get() = prefs.getBoolean("colori_daltonici", false)
         set(v) = prefs.edit().putBoolean("colori_daltonici", v).apply()
+
+    /** Sessione dell'area amministrazione del server (vuoto = non entrato). */
+    var adminToken: String
+        get() = prefs.getString("admin_token", "")!!
+        set(v) = prefs.edit().putString("admin_token", v).apply()
 
     /** Sessione del portale gestione emergenze (token del server squadre; vuoto = non entrato). */
     var emergenzeToken: String

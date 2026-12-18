@@ -91,12 +91,20 @@ data class Chiusura(
     /** Anelli/linee in coordinate (lat, lon). */
     val forme: List<List<Pair<Double, Double>>>,
     val punti: List<Pair<Double, Double>>,
+    /** Fascia giornaliera: l'orario [daOra]..[aOra] vale ogni giorno del periodo (es. una settimana dalle 8 alle 10). */
+    val giornaliera: Boolean = false,
+    val daOra: LocalTime = LocalTime.MIN,
+    val aOra: LocalTime = LocalTime.of(23, 59),
 ) {
     enum class Stato { IN_CORSO, PROGRAMMATO, CONCLUSO }
+
+    /** Nella fascia: se finisce «prima» di quando inizia attraversa la mezzanotte. */
+    fun nellaFascia(t: LocalTime) = if (!daOra.isAfter(aOra)) t in daOra..aOra else !t.isBefore(daOra) || !t.isAfter(aOra)
 
     fun stato(now: LocalDateTime = LocalDateTime.now()): Stato = when {
         fine != null && fine.isBefore(now) -> Stato.CONCLUSO
         inizio != null && inizio.isAfter(now) -> Stato.PROGRAMMATO
+        giornaliera && !nellaFascia(now.toLocalTime()) -> Stato.PROGRAMMATO
         else -> Stato.IN_CORSO
     }
 

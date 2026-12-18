@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -54,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import io.github.andreadp271.castelsafe.data.Notifier
 import kotlinx.coroutines.launch
 
-private data class Pagina(val icona: ImageVector, val titolo: String, val testo: String, val punti: List<String>, val notifiche: Boolean = false)
+private data class Pagina(val icona: ImageVector, val titolo: String, val testo: String, val punti: List<String> = emptyList(), val passo: PassoNotifiche? = null)
 
 private val pagine = listOf(
     Pagina(
@@ -91,17 +92,6 @@ private val pagine = listOf(
         ),
     ),
     Pagina(
-        Icons.Filled.Notifications, "Notifiche",
-        "Decidi tu cosa ricevere: per ogni allerta e per ogni dato di ogni stazione scegli se avvisare, e come.",
-        listOf(
-            "In silenzio, con suono e vibrazione, oppure con la sirena anche a telefono silenzioso.",
-            "Puoi impostare le ore di quiete e far suonare comunque il livello rosso.",
-            "Un avviso ti dice quando il server o una stazione non aggiornano più i dati.",
-            "Per non perdere avvisi, in Impostazioni consenti l'uso senza restrizioni di batteria.",
-        ),
-        notifiche = true,
-    ),
-    Pagina(
         Icons.Filled.Info, "Widget e guida",
         "Porta le informazioni più importanti nella schermata del telefono e sappi sempre cosa fare.",
         listOf(
@@ -110,6 +100,19 @@ private val pagine = listOf(
             "In Impostazioni cambi tema, schermata iniziale e controlli degli aggiornamenti.",
         ),
     ),
+    Pagina(
+        Icons.Filled.Notifications, "Ora le notifiche",
+        "Nelle prossime pagine scegli cosa ricevere e come, per ogni cosa e per ogni livello. Ogni scelta vale subito e la cambi quando vuoi da Altro › Notifiche. Prima, i quattro modi:",
+        passo = PassoNotifiche.MODI,
+    ),
+    Pagina(Icons.Filled.Notifications, "Permessi e batteria", "Senza il permesso le notifiche non arrivano. Alcuni telefoni chiudono le app in background: togli la restrizione di batteria per non perdere avvisi.", passo = PassoNotifiche.PERMESSI),
+    Pagina(Icons.Filled.Warning, "Allerta meteo", "Il bollettino della Protezione Civile per la zona E1. Scegli come essere avvisato per ogni livello.", passo = PassoNotifiche.ALLERTA),
+    Pagina(Icons.Filled.Flood, "Fiumi e sensori", "Livelli, pioggia, vento e temperatura delle stazioni ARPAV oltre le soglie.", passo = PassoNotifiche.SENSORI),
+    Pagina(Icons.Filled.Place, "Avvisi e comunicazioni", "Nuove chiusure e divieti sulla mappa, e i messaggi diretti della Protezione Civile.", passo = PassoNotifiche.AVVISI),
+    Pagina(Icons.Filled.Warning, "Temporali", "Le celle temporalesche che si avvicinano a Castelfranco, viste dal radar.", passo = PassoNotifiche.TEMPORALI),
+    Pagina(Icons.Filled.Notifications, "Allarme sonoro", "Per le cose davvero gravi: una sirena che suona anche con il telefono in silenzioso.", passo = PassoNotifiche.ALLARME),
+    Pagina(Icons.Filled.Notifications, "Ore di quiete", "Di notte le notifiche con suono possono arrivare in silenzio, tranne il rosso se vuoi.", passo = PassoNotifiche.QUIETE),
+    Pagina(Icons.Filled.Home, "Tutto pronto", "Ecco cosa hai scelto.", passo = PassoNotifiche.RIEPILOGO),
 )
 
 /** Introduzione alle funzioni dell'app: al primo avvio e, su richiesta, da Impostazioni. */
@@ -118,8 +121,6 @@ fun Benvenuto(onDone: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val stato = rememberPagerState { pagine.size }
-    var notificheOk by remember { mutableStateOf(Notifier.canNotify(ctx)) }
-    val chiedi = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notificheOk = it }
     val ultima = stato.currentPage == pagine.lastIndex
 
     fun vai(i: Int) { scope.launch { stato.animateScrollToPage(i) } }
@@ -147,20 +148,14 @@ fun Benvenuto(onDone: () -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         p.punti.forEach { Row { Text("•", Modifier.padding(end = 10.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold); Text(it, style = MaterialTheme.typography.bodyMedium) } }
                     }
-                    if (p.notifiche && Build.VERSION.SDK_INT >= 33 && !notificheOk) {
-                        FilledTonalButton(onClick = { chiedi.launch(Manifest.permission.POST_NOTIFICATIONS) }, Modifier.padding(top = 20.dp)) { Text("Attiva le notifiche") }
-                    }
+                    p.passo?.let { Column(Modifier.fillMaxWidth().padding(top = 16.dp)) { PassoNotificheContenuto(it, stato.currentPage) } }
                     Spacer(Modifier.height(8.dp))
                 }
             }
 
-            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.Center) {
-                repeat(pagine.size) { k ->
-                    Box(
-                        Modifier.padding(horizontal = 4.dp).size(if (k == stato.currentPage) 10.dp else 8.dp).clip(CircleShape)
-                            .background(if (k == stato.currentPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-                    )
-                }
+            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                LinearProgressIndicator(progress = { (stato.currentPage + 1f) / pagine.size }, Modifier.fillMaxWidth())
+                Text("${stato.currentPage + 1} di ${pagine.size}", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
