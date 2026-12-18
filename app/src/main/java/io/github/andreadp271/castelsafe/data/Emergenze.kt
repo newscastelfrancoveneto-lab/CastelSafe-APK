@@ -30,7 +30,8 @@ object Emergenze {
                 .build()
             Api.client.newCall(req).execute().use { r ->
                 val text = r.body?.string().orEmpty()
-                val obj = runCatching { Api.json.parseToJsonElement(text).jsonObject }.getOrNull()
+                // un elenco (emergenze passate) arriva incartato in {"lista": [...]}
+                val obj = runCatching { Api.json.parseToJsonElement(text).let { e -> if (e is JsonArray) buildJsonObject { put("lista", e) } else e.jsonObject } }.getOrNull()
                 if (r.code == 401 && path != "login") { AppSettings.emergenzeToken = ""; throw NonAutorizzato() }
                 if (!r.isSuccessful) throw IOException(obj?.get("errore")?.jsonPrimitive?.contentOrNull ?: "Il server ha risposto ${r.code}")
                 obj ?: throw IOException("Risposta non valida")
@@ -104,6 +105,9 @@ object Emergenze {
     suspend fun esito(richiestaId: String, conferma: Boolean) { call("PUT", "richieste/$richiestaId", corpo("esito" to if (conferma) "confermata" else "rifiutata")) }
     suspend fun coc(vararg campi: Pair<String, Any?>) { call("PUT", "coc", corpo(*campi)) }
     suspend fun concludiEvento() { call("POST", "evento/concludi", corpo("conferma" to "CONCLUDI")) }
+    suspend fun apriEvento(nome: String) { call("POST", "evento/apri", corpo("nome" to nome)) }
+    suspend fun eventiPassati(): JsonObject = call("GET", "eventi")
+    suspend fun eventoPassato(file: String): JsonObject = call("GET", "eventi/$file")
 
     /** Indirizzo del punto ("via Roma 3, Castelfranco Veneto") da OpenStreetMap; vuoto se non si trova o non c'è rete. */
     suspend fun indirizzoOsm(lat: Double, lon: Double): String = withContext(Dispatchers.IO) {

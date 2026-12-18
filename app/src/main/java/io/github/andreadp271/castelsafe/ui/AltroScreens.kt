@@ -141,7 +141,13 @@ fun InfoScreen(nav: Nav) {
             }
             item {
                 InfoBlock("Notifiche", "L'app non usa servizi Google: controlla da sola il server di CastelSafe ogni 15 minuti circa e ogni volta che la apri. " +
-                    "Per non perdere avvisi, consenti le notifiche e togli la restrizione di batteria da Altro › Notifiche.")
+                    "Per non perdere avvisi, consenti le notifiche e togli la restrizione di batteria da Altro › Notifiche. " +
+                    "Per ogni tipo di avviso (allerta, sensori, avvisi, temporali, comunicazioni) e ogni livello scegli se riceverlo, in silenzio, con suono o come allarme, e imposti le ore di quiete.")
+            }
+            item {
+                InfoBlock("Gestione emergenze", "Area riservata al COC e alle squadre di volontari, con password o codice. Il COC apre l'emergenza dandole un nome, " +
+                    "registra le segnalazioni, gestisce postazioni e squadre e segue tutto nel diario; a fine evento la chiude e il log resta consultabile tra le emergenze del passato. " +
+                    "Le squadre vedono solo le proprie indicazioni e aggiornano stato e posizione.")
             }
             item {
                 InfoBlock("Privacy e statistiche", "Nessun account, nessun cookie, nessuna posizione inviata. Per contare quante persone usano l'app, " +

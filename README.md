@@ -44,7 +44,7 @@ Livelli idrometrici, portata, pioggia (anche cumulata sulle 24 ore), vento, temp
 Mappa OpenStreetMap con strade chiuse, divieti, aree di protezione civile e corsi d'acqua. Radar delle precipitazioni e previsioni del tempo. Il pulsante *Naviga* apre l'app di navigazione che preferisci.
 
 ### Notifiche che decidi tu
-Per ogni tipo di notifica (allerta, sensori, avvisi, comunicazioni) e per ogni livello scegli come essere avvisato:
+Per ogni tipo di notifica (allerta, sensori, avvisi, temporali, comunicazioni) e per ogni livello scegli come essere avvisato:
 
 | Modo | Cosa succede |
 |---|---|
@@ -54,6 +54,9 @@ Per ogni tipo di notifica (allerta, sensori, avvisi, comunicazioni) e per ogni l
 | **Allarme** | Sirena anche con il telefono in silenzioso, fino a quando la fermi |
 
 Puoi impostare le **ore di quiete** e far suonare l'allarme solo di notte. L'app ti avvisa anche se i dati dei sensori smettono di aggiornarsi o se il server non risponde.
+
+### Gestione emergenze (COC e squadre)
+Area riservata, con password o codice squadra. Il COC **apre l'emergenza** dandole un nome, registra le segnalazioni dei cittadini, gestisce postazioni e squadre (stati, turni, presenze, richieste, percorsi sulla mappa) e segue tutto nel diario. A fine evento la **chiude**: squadre archiviate, postazioni eliminate e, dal menu iniziale, le **emergenze del passato** con il loro log. Le squadre vedono solo le proprie indicazioni, segnalano arrivo e rientro e possono condividere la posizione GPS.
 
 ### Widget
 Allerta, sensori, grafico di un sensore e radar direttamente sulla Home del telefono, con le letture che scegli tu.

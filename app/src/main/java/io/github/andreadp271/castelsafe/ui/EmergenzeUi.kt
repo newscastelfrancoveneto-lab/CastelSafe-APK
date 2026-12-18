@@ -82,6 +82,8 @@ internal class Em(
     val wizard: (Boolean) -> Unit = {},
 ) {
     val coc get() = st.s("ruolo") == "coc"
+    /** false = nessuna emergenza in corso (server senza il campo: si considera aperta). */
+    val aperto get() = st.obj("evento")?.get("aperto")?.toString() != "false"
     val dati get() = st.obj("coc") ?: buildJsonObject { }
     val squadre get() = st.list("squadre")
     val archiviate get() = st.list("archiviate")

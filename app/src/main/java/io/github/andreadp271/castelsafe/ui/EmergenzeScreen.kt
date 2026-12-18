@@ -193,6 +193,8 @@ private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () 
             })
             if (em == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else if (em.coc && !em.aperto) {
+                Box(Modifier.weight(1f)) { EmergenzeChiusa(em) }
             } else {
                 val voci = if (em.coc) listOf("Emergenze", "Squadre", "Postazioni", "COC", "Diario", "Mappa") else listOf("La squadra", "Mappa")
                 val t = tab.coerceIn(0, voci.lastIndex)
