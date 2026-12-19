@@ -23,6 +23,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.autofill.AutofillNode
+import androidx.compose.ui.autofill.AutofillType
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalAutofill
+import androidx.compose.ui.platform.LocalAutofillTree
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -53,6 +61,7 @@ fun EmergenzeScreen(nav: Nav) {
 
 /** Accesso unico: squadra (QR o codice) oppure utente e password: utente «coc» per il COC, qualsiasi altro è l'admin. */
 @Composable
+@OptIn(ExperimentalComposeUiApi::class)
 internal fun EmergenzeLogin(onEntrato: () -> Unit, onAdmin: () -> Unit) {
     val scope = rememberCoroutineScope()
     var ruolo by remember { mutableIntStateOf(0) } // 0 squadra, 1 COC o admin
@@ -114,12 +123,12 @@ internal fun EmergenzeLogin(onEntrato: () -> Unit, onAdmin: () -> Unit) {
                 Muted("oppure scrivi il codice", Modifier.fillMaxWidth().padding(vertical = 4.dp))
             }
             if (gestione) OutlinedTextField(
-                utente, { utente = it; errore = null }, Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                utente, { utente = it; errore = null }, Modifier.fillMaxWidth().padding(bottom = 8.dp)  .autofill(AutofillType.Username) { utente = it },
                 label = { Text("Utente") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next),
             )
             OutlinedTextField(
-                segreto, { segreto = it; errore = null }, Modifier.fillMaxWidth(),
+                segreto, { segreto = it; errore = null }, Modifier.fillMaxWidth().then(if (gestione) Modifier.autofill(AutofillType.Password) { segreto = it } else Modifier),
                 label = { Text(if (gestione) "Password" else "Codice della squadra") }, singleLine = true,
                 visualTransformation = if (ruolo != 0 && !vedi) PasswordVisualTransformation() else VisualTransformation.None,
                 trailingIcon = if (ruolo != 0) { {
@@ -254,4 +263,15 @@ private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () 
 private fun iconaTab(v: String): String = when (v) {
     "Emergenze" -> "pericolo"; "Postazioni" -> "pin"; "Squadre" -> "raccolta"; "COC" -> "phone"
     "Diario" -> "doc"; "Mappa" -> "mappa"; else -> "persona"
+}
+
+/** Fa riconoscere il campo ai gestori di password (Bitwarden…): l'autofill di Compose 1.7 non ha ancora l'API pubblica semplice. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun Modifier.autofill(tipo: AutofillType, onFill: (String) -> Unit): Modifier {
+    val nodo = remember { AutofillNode(listOf(tipo), onFill = onFill) }
+    val autofill = LocalAutofill.current
+    LocalAutofillTree.current += nodo
+    return onGloballyPositioned { nodo.boundingBox = it.boundsInWindow() }
+        .onFocusChanged { if (it.isFocused) autofill?.requestAutofillForNode(nodo) else autofill?.cancelAutofillForNode(nodo) }
 }
