@@ -1,0 +1,1 @@
+Nel login COC/Admin i gestori di password (come Bitwarden) ora riconoscono i campi utente e password e li compilano.
