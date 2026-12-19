@@ -1,0 +1,1 @@
+Gestione emergenze: tenendo premuto sulla mappa e scegliendo Emergenza o Postazione, ora si apre il modulo per crearla.

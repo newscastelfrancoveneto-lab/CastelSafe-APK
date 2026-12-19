@@ -142,7 +142,7 @@ internal fun ScegliDialog(titolo: String, voci: List<Pair<String, String>>, scel
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 voci.forEach { (id, label) ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onScelta(id); onChiudi() }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onChiudi(); onScelta(id) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         RadioButton(id == scelto, null)
                         Column {
                             Text(label)
