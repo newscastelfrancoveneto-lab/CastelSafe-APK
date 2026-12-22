@@ -158,7 +158,10 @@ object Repo {
         load("aree", aree, 24 * 60, force, { Api.overpass(Api.queryAree) }, Api::parseAree)
 
     suspend fun loadCorsiAcqua(force: Boolean = false) =
-        load("corsi_acqua_v5", corsiAcqua, 7 * 24 * 60, force, { Api.overpass(Api.queryCorsiAcqua) }, Api::parseCorsiAcqua)
+        load("corsi_acqua_v5", corsiAcqua, 7 * 24 * 60, force, { Api.overpass(Api.queryCorsiAcqua) }) {
+            // il seed è il bacino a monte (bacino.json della PWA): si aggiunge sempre al comune, e fa da copia al primo avvio
+            Api.parseCorsiAcqua(it, seed("corsi_acqua_v5"))
+        }
 
     val nomi = MutableStateFlow(Res<List<NomeOsm>>())
     suspend fun loadNomi(force: Boolean = false) =

@@ -140,7 +140,7 @@ fun InfoScreen(nav: Nav) {
                     "Raggiungile solo su indicazione delle autorità.")
             }
             item {
-                InfoBlock("Corsi d'acqua", "Tocca un fiume, un canale o un fosso sulla mappa e scegli «Percorso dell'acqua»: il tratto a monte (da dove arriva l'acqua) si colora di verde e quello a valle (dove va) di rosa. " +
+                InfoBlock("Corsi d'acqua", "Tocca un fiume, un canale o un fosso sulla mappa e scegli «Percorso dell'acqua»: il tratto a monte (da dove arriva l'acqua) si colora di verde e quello a valle (dove va) di rosa. Avenale e Muson ci sono dalle sorgenti, con affluenti e canali collegati. " +
                     "Il percorso segue il disegno di OpenStreetMap, quindi è indicativo.")
             }
             item {

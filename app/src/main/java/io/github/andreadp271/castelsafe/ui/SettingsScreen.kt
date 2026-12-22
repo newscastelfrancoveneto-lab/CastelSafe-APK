@@ -314,7 +314,7 @@ fun SettingsScreen(nav: Nav) {
                 scope.launch {
                     withContext(Dispatchers.IO) {
                         ctx.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
-                        listOf("aree", "corsi_acqua_v2", "confine").forEach { File(ctx.filesDir, "cache/$it.txt").delete() }
+                        listOf("aree", "corsi_acqua_v5", "confine").forEach { File(ctx.filesDir, "cache/$it.txt").delete() }
                     }
                     cacheSize = withContext(Dispatchers.IO) { cacheBytes(ctx) }
                 }

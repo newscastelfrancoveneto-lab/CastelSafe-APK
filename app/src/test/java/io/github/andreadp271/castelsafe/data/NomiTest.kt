@@ -45,6 +45,22 @@ class NomiTest {
         assertEquals(1, Api.spezzaSottoPonti(listOf(45.67 to 11.90, 45.67 to 11.91), emptyList()).size)
     }
 
+    @Test fun bacinoAMonte() {
+        fun via(id: Int, nome: String, vararg p: Pair<Double, Double>) =
+            """{"type":"way","id":$id,"tags":{"name":"$nome","waterway":"stream"},"geometry":[${p.joinToString(",") { """{"lat":${it.first},"lon":${it.second}}""" }}]}"""
+        val comune = """{"elements":[${via(1, "fresco", 45.70 to 11.9, 45.67 to 11.9)}]}"""
+        val bacino = """{"elements":[${via(1, "vecchio", 45.70 to 11.9, 45.67 to 11.9)},${via(2, "monte", 45.80 to 11.9, 45.70 to 11.9)}]}"""
+        val r = Api.parseCorsiAcqua(comune, bacino)
+        assertEquals(listOf("fresco", "monte"), r.map { it.nome }) // niente doppioni, vince il comune
+        assertEquals(setOf(1), Api.flussoAcqua(r.map { it.linea }, 0).monte.keys)
+        // file vero incluso nell'app: dal tratto più a sud del Muson si risale fino alle colline
+        val vero = Api.parseCorsiAcqua(java.io.File("src/main/assets/seed/corsi_acqua_v5.txt").readText())
+        val linee = vero.map { if (it.tipo == Api.ACQUA || it.linea.size < 2) emptyList() else it.linea }
+        val muson = vero.indexOfFirst { it.nome == "Muson dei Sassi" }
+        val monte = Api.flussoAcqua(linee, muson, vero.filter { it.tipo == Api.ACQUA }.map { it.linea }).monte.keys.map { vero[it].nome }
+        assertTrue("torrente Muson di Monfumo" in monte && "Torrente Avenale" in monte)
+    }
+
     @Test fun monteEValle() {
         // A -> B; T entra dove finisce A; S si stacca dove inizia B (fratello di B); D esce a metà di A;
         // M sfocia a metà di B (punto 1); E si stacca da metà di B (punto 2)

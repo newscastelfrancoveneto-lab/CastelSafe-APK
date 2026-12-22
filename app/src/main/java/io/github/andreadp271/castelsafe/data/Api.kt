@@ -375,8 +375,12 @@ object Api {
         return luoghi.sortedBy { it.zoom } + vie
     }
 
-    private fun ways(s: String): List<Pair<Map<String, String>, List<Pair<Double, Double>>>> =
-        json.parseToJsonElement(s).jsonObject["elements"]?.jsonArray.orEmpty().mapNotNull { el ->
+    private fun elementi(s: String): List<JsonElement> = json.parseToJsonElement(s).jsonObject["elements"]?.jsonArray.orEmpty()
+
+    private fun ways(s: String) = ways(elementi(s))
+
+    private fun ways(elementi: List<JsonElement>): List<Pair<Map<String, String>, List<Pair<Double, Double>>>> =
+        elementi.mapNotNull { el ->
             val o = el.jsonObject
             if (o["type"]?.jsonPrimitive?.contentOrNull != "way") return@mapNotNull null
             val tags = o["tags"]?.jsonObject?.mapValues { it.value.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
@@ -398,16 +402,22 @@ object Api {
         AreaPC(tipo, t["name"] ?: t["ref"], g)
     }
 
-    /** Corsi d'acqua (linee) e chiuse (un solo punto). */
-    fun parseCorsiAcqua(s: String): List<CorsoAcqua> {
-        val tutte = ways(s)
+    /**
+     * Corsi d'acqua (linee) e chiuse (un solo punto). [bacino]: Avenale e Muson a monte del comune (stesso formato,
+     * da tools/bacino.js della PWA); dove i due si sovrappongono vince [s], più fresco.
+     */
+    fun parseCorsiAcqua(s: String, bacino: String? = null): List<CorsoAcqua> {
+        fun id(e: JsonElement) = e.jsonObject.let { it["type"] to it["id"] }
+        val base = elementi(s); val gia = base.mapTo(HashSet(), ::id)
+        val elementi = base + bacino?.let(::elementi).orEmpty().filter { id(it) !in gia }
+        val tutte = ways(elementi)
         val ponti = tutte.filter { (t, _) -> t["bridge"].let { it != null && it != "no" } }.map { it.second }
         return tutte.filter { (t, _) -> t["waterway"] != null }.flatMap { (t, g) ->
             val nome = t["name"] ?: t["ref"]; val tipo = t["waterway"]!!
             val interrato = t["tunnel"].let { it != null && it != "no" } || t["covered"] == "yes" || (t["layer"]?.toDoubleOrNull() ?: 0.0) < 0
             // i tratti già interrati restano interi: sono comunque tratteggiati
             if (interrato) listOf(CorsoAcqua(nome, tipo, g, true)) else spezzaSottoPonti(g, ponti).map { (pezzo, ponte) -> CorsoAcqua(nome, tipo, pezzo, ponte) }
-        } + chiuse(s) +
+        } + chiuse(elementi) +
             // natural=water (laghetti, fossato, casse): non disegnate, servono a collegare chi entra e chi esce
             tutte.filter { (t, g) -> t["natural"] == "water" && t["waterway"] == null && g.size >= 4 && g.first() == g.last() }
                 .map { (t, g) -> CorsoAcqua(t["name"], ACQUA, g) }
@@ -470,7 +480,7 @@ object Api {
      * Linee a monte e a valle della linea i (indici in [linee]). In OSM una via d'acqua è disegnata nel verso
      * della corrente. A valle conta la linea dal punto di confluenza in poi, a monte fino a lì.
      * [aree]: anelli natural=water; chi vi finisce dentro (o sul bordo) prosegue in chi ne esce. Come la PWA.
-     * shortcut: solo la rete scaricata (comune e dintorni) e verso come in OSM; vie disegnate al contrario sbagliano.
+     * shortcut: solo la rete scaricata (comune, più il bacino a monte di Avenale e Muson) e verso come in OSM; vie disegnate al contrario sbagliano.
      */
     fun flussoAcqua(linee: List<List<Pair<Double, Double>>>, i: Int, aree: List<List<Pair<Double, Double>>> = emptyList()): Flusso {
         val punti = HashMap<Pair<Double, Double>, MutableList<Pair<Int, Int>>>()
@@ -512,8 +522,8 @@ object Api {
     }
 
     /** Chiuse: un solo punto. */
-    private fun chiuse(s: String) =
-        json.parseToJsonElement(s).jsonObject["elements"]?.jsonArray.orEmpty().mapNotNull { el ->
+    private fun chiuse(elementi: List<JsonElement>) =
+        elementi.mapNotNull { el ->
             val o = el.jsonObject
             if (o["type"]?.jsonPrimitive?.contentOrNull != "node") return@mapNotNull null
             val t = o["tags"]?.jsonObject?.mapValues { it.value.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
