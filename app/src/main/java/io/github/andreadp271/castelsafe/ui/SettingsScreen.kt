@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -87,96 +89,42 @@ private const val REPO = "https://github.com/${Config.GITHUB_REPO}"
 fun SettingsScreen(nav: Nav) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val theme by AppSettings.theme.collectAsState()
-    val palette by AppSettings.palette.collectAsState()
-    val portrait by AppSettings.portrait.collectAsState()
     val update by availableUpdate.collectAsState()
-    var startTab by remember { mutableStateOf(AppSettings.startTab) }
-    var screenOn by remember { mutableStateOf(AppSettings.keepScreenOn) }
-    var radarStart by remember { mutableStateOf(AppSettings.radarAtStart) }
-    var analytics by remember { mutableStateOf(AppSettings.analytics) }
+    val utente = AppSettings.utenteFlow.collectAsState().value
+    val admin = AppSettings.adminTokenFlow.collectAsState().value.isNotEmpty()
     var autoUpdate by remember { mutableStateOf(AppSettings.autoUpdateCheck) }
-    var startDialog by remember { mutableStateOf(false) }
-    var cacheDialog by remember { mutableStateOf(false) }
-    var cacheSize by remember { mutableStateOf<Long?>(null) }
     var checking by remember { mutableStateOf(false) }
     var checkedNoUpdate by remember { mutableStateOf(false) }
     val ns = remember { NotifySettings(ctx) }
     val activeCats = Categoria.entries.filter { ns.enabled(it) }
 
-    LaunchedEffect(Unit) { cacheSize = withContext(Dispatchers.IO) { cacheBytes(ctx) } }
+    Pagina("Opzioni") {
+        AppCard()
 
-    Column(Modifier.fillMaxSize()) {
-        Bar("Impostazioni")
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            AppCard()
+        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 1.dp) {
+            Item(
+                rememberVectorPainter(Icons.Filled.Person), SetColors.data, utente?.let { it.nome.ifEmpty { it.email } } ?: if (admin) "Super admin" else "Entra o crea un account",
+                "Account, segnalazioni, squadre, dati e privacy", trailing = { Chevron() }, onClick = { nav.go("accesso") },
+            )
+        }
 
-            if (update != null) {
-                Surface(onClick = { nav.go("aggiornamenti") }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Aggiornamento disponibile", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                            Text("Versione ${update!!.version} · tocca per installarla", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        }
-                        Chevron()
+        if (update != null) {
+            Surface(onClick = { nav.go("aggiornamenti") }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Aggiornamento disponibile", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("Versione ${update!!.version} · tocca per installarla", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
+                    Chevron()
                 }
             }
+        }
 
-            Group("Aspetto") {
-                Item(painterResource(R.drawable.ic_set_moon), SetColors.look, "Tema", "Chiaro, scuro o come il sistema")
-                Choice(AppSettings.Theme.entries, theme, { it.label }) { AppSettings.setTheme(it) }
+        // un pulsante per gruppo: ognuno apre la sua schermata
+        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 1.dp) {
+            Column(Modifier.padding(vertical = 4.dp)) {
+                Item(painterResource(R.drawable.ic_set_palette), SetColors.look, "Personalizza", "Tema, colori, schermata iniziale, schermo e radar", trailing = { Chevron() }, onClick = { nav.go("personalizza") })
                 Divider()
-                Item(
-                    painterResource(R.drawable.ic_set_palette), SetColors.look, "Colori",
-                    if (palette == AppSettings.Palette.DYNAMIC && Build.VERSION.SDK_INT >= 31) "Presi dallo sfondo del telefono (Material You)"
-                    else if (palette == AppSettings.Palette.DYNAMIC) "Disponibile da Android 12: si usa il bordeaux CastelSafe"
-                    else "Bordeaux CastelSafe, come la versione web",
-                )
-                Choice(AppSettings.Palette.entries, palette, { it.label }) { AppSettings.setPalette(it) }
-                Divider()
-                var dalt by remember { mutableStateOf(AppSettings.daltonici) }
-                Item(
-                    painterResource(R.drawable.ic_set_palette), SetColors.look, "Colori delle emergenze per daltonismo",
-                    "Tonalità distinguibili anche senza vedere rosso e verde, con la lettera sul segnaposto",
-                    trailing = { Switch(dalt, { AppSettings.daltonici = it; coloriDaltonici = it; dalt = it }) },
-                    onClick = { AppSettings.daltonici = !dalt; coloriDaltonici = !dalt; dalt = !dalt },
-                )
-            }
-
-            Group("Generale") {
-                Item(
-                    painterResource(R.drawable.ic_set_start), SetColors.general, "Schermata iniziale",
-                    AppSettings.startTabs.firstOrNull { it.first == startTab }?.second ?: "Home",
-                    trailing = { Chevron() }, onClick = { startDialog = true },
-                )
-                Divider()
-                Item(
-                    painterResource(R.drawable.ic_set_rotate), SetColors.general, "Blocca in verticale",
-                    "I grafici a schermo intero ruotano comunque in orizzontale",
-                    trailing = { Switch(portrait, { AppSettings.setPortrait(it) }) },
-                    onClick = { AppSettings.setPortrait(!portrait) },
-                )
-                Divider()
-                Item(
-                    painterResource(R.drawable.ic_set_phone), SetColors.general, "Schermo sempre acceso",
-                    "Mentre guardi il grafico di un sensore, ad esempio durante una piena",
-                    trailing = { Switch(screenOn, { AppSettings.keepScreenOn = it; screenOn = it }) },
-                    onClick = { AppSettings.keepScreenOn = !screenOn; screenOn = !screenOn },
-                )
-                Divider()
-                Item(
-                    rememberVectorPainter(Icons.Filled.Place), SetColors.general, "Radar all'apertura della mappa",
-                    "Mostra subito dove sta piovendo (Radar-DPC)",
-                    trailing = { Switch(radarStart, { AppSettings.radarAtStart = it; radarStart = it }) },
-                    onClick = { AppSettings.radarAtStart = !radarStart; radarStart = !radarStart },
-                )
-            }
-
-            Group("Notifiche") {
                 Item(
                     rememberVectorPainter(Icons.Filled.Notifications), SetColors.alerts, "Notifiche",
                     when {
@@ -186,102 +134,136 @@ fun SettingsScreen(nav: Nav) {
                     },
                     trailing = { Chevron() }, onClick = { nav.go("notifiche") },
                 )
-                Divider()
-                Item(
-                    painterResource(R.drawable.ic_set_update), SetColors.alerts, "Controllo in background",
-                    if (Notifier.batteryUnrestricted(ctx)) "Ogni 15 minuti circa, senza restrizioni di batteria"
-                    else "Ogni 15 minuti circa · il risparmio batteria può ritardarlo",
-                    trailing = { Chevron() }, onClick = { nav.go("notifiche") },
-                )
             }
+        }
 
-            Group("Assistenza") {
-                Item(
-                    rememberVectorPainter(Icons.Filled.Info), SetColors.general, "Introduzione all'app",
-                    "Rivedi cosa può fare CastelSafe", trailing = { Chevron() }, onClick = { nav.go("benvenuto") },
-                )
-                Divider()
-                Item(
-                    painterResource(R.drawable.ic_set_bug), SetColors.general, "Verifica connessione",
-                    "Controlla server CastelSafe, ARPAV, mappa, radar e notifiche",
-                    trailing = { Chevron() }, onClick = { nav.go("diagnostica") },
-                )
-            }
-
-            Group("Dati e privacy") {
-                Item(
-                    painterResource(R.drawable.ic_set_cleanup), SetColors.data, "Svuota cache",
-                    cacheSize?.let { "${formatSize(it)} di mappe e dati scaricati" } ?: "Calcolo…",
-                    onClick = { cacheDialog = true },
-                )
-                Divider()
-                Item(
-                    painterResource(R.drawable.ic_tab_sensori), SetColors.data, "Statistiche anonime",
-                    "Contano quante persone usano l'app: nessun account, nessun IP salvato",
-                    trailing = { Switch(analytics, { AppSettings.analytics = it; analytics = it }) },
-                    onClick = { AppSettings.analytics = !analytics; analytics = !analytics },
-                )
-                Divider()
-                Item(
-                    rememberVectorPainter(Icons.Filled.Info), SetColors.data, "Informazioni e privacy",
-                    "Fonti dei dati, aree di protezione civile, note", trailing = { Chevron() }, onClick = { nav.go("info") },
-                )
-            }
-
-            Group("Informazioni") {
-                Item(
-                    painterResource(R.drawable.ic_set_update), SetColors.about, "Aggiornamenti",
-                    when {
-                        update != null -> "Disponibile la versione ${update!!.version}"
-                        checkedNoUpdate -> "Hai l'ultima versione (${BuildConfig.VERSION_NAME})"
-                        else -> "Versione ${BuildConfig.VERSION_NAME} · tocca per controllare"
-                    },
-                    trailing = if (checking) { { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) } } else null,
-                    onClick = {
-                        if (update != null) nav.go("aggiornamenti")
-                        else scope.launch {
-                            checking = true
-                            runCatching { Updater.latest() }.getOrNull()?.let { r ->
-                                if (Updater.isNewer(r.version)) availableUpdate.value = r else checkedNoUpdate = true
-                            }
-                            AppSettings.lastUpdateCheck = System.currentTimeMillis()
-                            checking = false
-                        }
-                    },
-                )
-                Divider()
-                Item(
-                    painterResource(R.drawable.ic_set_update), SetColors.about, "Controlla all'avvio",
-                    "Una volta al giorno cerca nuove versioni su GitHub",
-                    trailing = { Switch(autoUpdate, { AppSettings.autoUpdateCheck = it; autoUpdate = it }) },
-                    onClick = { AppSettings.autoUpdateCheck = !autoUpdate; autoUpdate = !autoUpdate },
-                )
-                Divider()
-                Item(
-                    rememberVectorPainter(Icons.Filled.Share), SetColors.about, "Condividi CastelSafe", "Invia l'app ad amici e familiari",
-                    onClick = {
-                        share(ctx, "CastelSafe: allerte meteo, livelli dei fiumi, avvisi e chiusure a Castelfranco Veneto.\n" +
-                            "Android: $REPO/releases/latest\nWeb e iPhone: ${Config.SITE_URL}")
-                    },
-                )
-                Divider()
-                Item(painterResource(R.drawable.ic_tab_mappa), SetColors.about, "Versione web", "Per iPhone e computer", onClick = { openUrl(ctx, Config.SITE_URL) })
-                Divider()
-                Item(painterResource(R.drawable.ic_set_phone), SetColors.about, "Accesso COC, squadre e admin", "Gestione emergenze e amministrazione", onClick = { nav.go("accesso") })
-                Divider()
-                Item(painterResource(R.drawable.ic_set_code), SetColors.about, "Codice sorgente", REPO.removePrefix("https://"), onClick = { openUrl(ctx, REPO) })
-                Divider()
-                Item(painterResource(R.drawable.ic_set_bug), SetColors.about, "Segnala un problema", "Apri una segnalazione su GitHub", onClick = { openUrl(ctx, "$REPO/issues") })
-            }
-
-            Text(
-                "Allerte: Protezione Civile Regione Veneto. Sensori e previsioni: ARPAV Veneto. Radar: Dipartimento della Protezione Civile. " +
-                    "Mappe © contributori di OpenStreetMap.\nCastelSafe è uno strumento informativo: in emergenza segui sempre le indicazioni ufficiali.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+        Group("Assistenza") {
+            Item(
+                rememberVectorPainter(Icons.Filled.Info), SetColors.general, "Introduzione all'app",
+                "Rivedi cosa può fare CastelSafe", trailing = { Chevron() }, onClick = { nav.go("benvenuto") },
             )
-            Spacer(Modifier.height(16.dp))
+            Divider()
+            Item(
+                painterResource(R.drawable.ic_set_bug), SetColors.general, "Verifica connessione",
+                "Controlla server CastelSafe, ARPAV, mappa, radar e notifiche",
+                trailing = { Chevron() }, onClick = { nav.go("diagnostica") },
+            )
+        }
+
+        Group("Informazioni") {
+            Item(
+                painterResource(R.drawable.ic_set_update), SetColors.about, "Aggiornamenti",
+                when {
+                    update != null -> "Disponibile la versione ${update!!.version}"
+                    checkedNoUpdate -> "Hai l'ultima versione (${BuildConfig.VERSION_NAME})"
+                    else -> "Versione ${BuildConfig.VERSION_NAME} · tocca per controllare"
+                },
+                trailing = if (checking) { { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) } } else null,
+                onClick = {
+                    if (update != null) nav.go("aggiornamenti")
+                    else scope.launch {
+                        checking = true
+                        runCatching { Updater.latest() }.getOrNull()?.let { r ->
+                            if (Updater.isNewer(r.version)) availableUpdate.value = r else checkedNoUpdate = true
+                        }
+                        AppSettings.lastUpdateCheck = System.currentTimeMillis()
+                        checking = false
+                    }
+                },
+            )
+            Divider()
+            Item(
+                painterResource(R.drawable.ic_set_update), SetColors.about, "Controlla all'avvio",
+                "Una volta al giorno cerca nuove versioni su GitHub",
+                trailing = { Switch(autoUpdate, { AppSettings.autoUpdateCheck = it; autoUpdate = it }) },
+                onClick = { AppSettings.autoUpdateCheck = !autoUpdate; autoUpdate = !autoUpdate },
+            )
+            Divider()
+            Item(
+                rememberVectorPainter(Icons.Filled.Share), SetColors.about, "Condividi CastelSafe", "Invia l'app ad amici e familiari",
+                onClick = {
+                    share(ctx, "CastelSafe: allerte meteo, livelli dei fiumi, avvisi e chiusure a Castelfranco Veneto.\n" +
+                        "Android: $REPO/releases/latest\nWeb e iPhone: ${Config.SITE_URL}")
+                },
+            )
+            Divider()
+            Item(painterResource(R.drawable.ic_tab_mappa), SetColors.about, "Versione web", "Per iPhone e computer", onClick = { openUrl(ctx, Config.SITE_URL) })
+            Divider()
+            Item(painterResource(R.drawable.ic_set_code), SetColors.about, "Codice sorgente", REPO.removePrefix("https://"), onClick = { openUrl(ctx, REPO) })
+            Divider()
+            Item(painterResource(R.drawable.ic_set_bug), SetColors.about, "Segnala un problema", "Apri una segnalazione su GitHub", onClick = { openUrl(ctx, "$REPO/issues") })
+        }
+
+        Text(
+            "Allerte: Protezione Civile Regione Veneto. Sensori e previsioni: ARPAV Veneto. Radar: Dipartimento della Protezione Civile. " +
+                "Mappe © contributori di OpenStreetMap.\nCastelSafe è uno strumento informativo: in emergenza segui sempre le indicazioni ufficiali.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+        )
+    }
+}
+
+/** Aspetto e comportamento generale dell'app. */
+@Composable
+fun PersonalizzaScreen(nav: Nav) {
+    val theme by AppSettings.theme.collectAsState()
+    val palette by AppSettings.palette.collectAsState()
+    val portrait by AppSettings.portrait.collectAsState()
+    var startTab by remember { mutableStateOf(AppSettings.startTab) }
+    var screenOn by remember { mutableStateOf(AppSettings.keepScreenOn) }
+    var radarStart by remember { mutableStateOf(AppSettings.radarAtStart) }
+    var startDialog by remember { mutableStateOf(false) }
+
+    Pagina("Personalizza", nav::back) {
+        Group("Aspetto") {
+            Item(painterResource(R.drawable.ic_set_moon), SetColors.look, "Tema", "Chiaro, scuro o come il sistema")
+            Choice(AppSettings.Theme.entries, theme, { it.label }) { AppSettings.setTheme(it) }
+            Divider()
+            Item(
+                painterResource(R.drawable.ic_set_palette), SetColors.look, "Colori",
+                if (palette == AppSettings.Palette.DYNAMIC && Build.VERSION.SDK_INT >= 31) "Presi dallo sfondo del telefono (Material You)"
+                else if (palette == AppSettings.Palette.DYNAMIC) "Disponibile da Android 12: si usa il bordeaux CastelSafe"
+                else "Bordeaux CastelSafe, come la versione web",
+            )
+            Choice(AppSettings.Palette.entries, palette, { it.label }) { AppSettings.setPalette(it) }
+            Divider()
+            var dalt by remember { mutableStateOf(AppSettings.daltonici) }
+            Item(
+                painterResource(R.drawable.ic_set_palette), SetColors.look, "Colori delle emergenze per daltonismo",
+                "Tonalità distinguibili anche senza vedere rosso e verde, con la lettera sul segnaposto",
+                trailing = { Switch(dalt, { AppSettings.daltonici = it; coloriDaltonici = it; dalt = it }) },
+                onClick = { AppSettings.daltonici = !dalt; coloriDaltonici = !dalt; dalt = !dalt },
+            )
+        }
+
+        Group("Generale") {
+            Item(
+                painterResource(R.drawable.ic_set_start), SetColors.general, "Schermata iniziale",
+                AppSettings.startTabs.firstOrNull { it.first == startTab }?.second ?: "Home",
+                trailing = { Chevron() }, onClick = { startDialog = true },
+            )
+            Divider()
+            Item(
+                painterResource(R.drawable.ic_set_rotate), SetColors.general, "Blocca in verticale",
+                "I grafici a schermo intero ruotano comunque in orizzontale",
+                trailing = { Switch(portrait, { AppSettings.setPortrait(it) }) },
+                onClick = { AppSettings.setPortrait(!portrait) },
+            )
+            Divider()
+            Item(
+                painterResource(R.drawable.ic_set_phone), SetColors.general, "Schermo sempre acceso",
+                "Mentre guardi il grafico di un sensore, ad esempio durante una piena",
+                trailing = { Switch(screenOn, { AppSettings.keepScreenOn = it; screenOn = it }) },
+                onClick = { AppSettings.keepScreenOn = !screenOn; screenOn = !screenOn },
+            )
+            Divider()
+            Item(
+                rememberVectorPainter(Icons.Filled.Place), SetColors.general, "Radar all'apertura della mappa",
+                "Mostra subito dove sta piovendo (Radar-DPC)",
+                trailing = { Switch(radarStart, { AppSettings.radarAtStart = it; radarStart = it }) },
+                onClick = { AppSettings.radarAtStart = !radarStart; radarStart = !radarStart },
+            )
         }
     }
 
@@ -303,6 +285,39 @@ fun SettingsScreen(nav: Nav) {
         },
         confirmButton = { TextButton(onClick = { startDialog = false }) { Text("Chiudi") } },
     )
+}
+
+/** Dati salvati sul telefono e privacy: in fondo alla pagina Account. */
+@Composable
+internal fun DatiPrivacy(nav: Nav) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var analytics by remember { mutableStateOf(AppSettings.analytics) }
+    var cacheDialog by remember { mutableStateOf(false) }
+    var cacheSize by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(Unit) { cacheSize = withContext(Dispatchers.IO) { cacheBytes(ctx) } }
+
+    Column {
+        Group("Dati e privacy") {
+            Item(
+                painterResource(R.drawable.ic_set_cleanup), SetColors.data, "Svuota cache",
+                cacheSize?.let { "${formatSize(it)} di mappe e dati scaricati" } ?: "Calcolo…",
+                onClick = { cacheDialog = true },
+            )
+            Divider()
+            Item(
+                painterResource(R.drawable.ic_tab_sensori), SetColors.data, "Statistiche anonime",
+                "Contano quante persone usano l'app: non sono legate all'account, nessun IP salvato",
+                trailing = { Switch(analytics, { AppSettings.analytics = it; analytics = it }) },
+                onClick = { AppSettings.analytics = !analytics; analytics = !analytics },
+            )
+            Divider()
+            Item(
+                rememberVectorPainter(Icons.Filled.Info), SetColors.data, "Informazioni e privacy",
+                "Fonti dei dati, aree di protezione civile, note", trailing = { Chevron() }, onClick = { nav.go("info") },
+            )
+        }
+    }
 
     if (cacheDialog) AlertDialog(
         onDismissRequest = { cacheDialog = false },
@@ -322,6 +337,15 @@ fun SettingsScreen(nav: Nav) {
         },
         dismissButton = { TextButton(onClick = { cacheDialog = false }) { Text("Annulla") } },
     )
+}
+
+@Composable
+private fun Pagina(titolo: String, onBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
+    Bar(titolo, onBack = onBack)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        content()
+        Spacer(Modifier.height(16.dp))
+    }
 }
 
 /** Intestazione con icona, nome e versione dell'app. */

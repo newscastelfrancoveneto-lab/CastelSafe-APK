@@ -297,7 +297,7 @@ private class ViaOverlay(val dn: Float, val onTocco: (Pezzo) -> Unit) : Overlay(
  * shortcut: i dati OSM scaricati restano in memoria solo finché l'editor è aperto (il sito li salva sul dispositivo).
  */
 @Composable
-fun EditorChiusura(esistente: JsonObject?, lavoro: Boolean, onChiudi: () -> Unit, onSalva: (JsonObject) -> Unit) {
+fun EditorChiusura(esistente: JsonObject?, lavoro: Boolean, onChiudi: () -> Unit, centro: GeoPoint? = null, onSalva: (JsonObject) -> Unit) {
     val ctx = LocalContext.current
     val dn = ctx.resources.displayMetrics.density
     val vie = OsmCache.vie
@@ -330,8 +330,8 @@ fun EditorChiusura(esistente: JsonObject?, lavoro: Boolean, onChiudi: () -> Unit
             setMultiTouchControls(true); zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             setTileSource(TileSourceFactory.MAPNIK)
             val primo = (esistente?.get("geometry") as? JsonObject)?.pezzi()?.firstNotNullOfOrNull { g -> daSalvato(0, g, null)?.pts?.firstOrNull() }
-            controller.setZoom(if (primo != null) 17.0 else 16.0)
-            controller.setCenter(primo ?: GeoPoint(45.664, 11.958))
+            controller.setZoom(if (primo != null || centro != null) 17.0 else 16.0)
+            controller.setCenter(primo ?: centro ?: GeoPoint(45.664, 11.958))
             overlays.add(overlay)
             addMapListener(object : MapListener {
                 override fun onScroll(e: ScrollEvent?) = true.also { mov++ }

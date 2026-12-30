@@ -10,7 +10,7 @@ object AppSettings {
     enum class Theme(val label: String) { SYSTEM("Sistema"), LIGHT("Chiaro"), DARK("Scuro") }
     enum class Palette(val label: String) { CASTELSAFE("CastelSafe"), DYNAMIC("Dallo sfondo") }
 
-    val startTabs = listOf("home" to "Home", "sensori" to "Sensori", "mappa" to "Mappa", "avvisi" to "Avvisi")
+    val startTabs = listOf("home" to "Home", "sensori" to "Sensori", "mappa" to "Mappa")
 
     private lateinit var prefs: SharedPreferences
     private val _theme = MutableStateFlow(Theme.SYSTEM)
@@ -26,6 +26,11 @@ object AppSettings {
         _theme.value = enumOr(prefs.getString("theme", null), Theme.SYSTEM)
         _palette.value = enumOr(prefs.getString("palette", null), Palette.CASTELSAFE)
         _portrait.value = prefs.getBoolean("portrait", true)
+        _adminToken.value = prefs.getString("admin_token", "")!!
+        // versioni precedenti: un posto solo per squadra e COC. Si tiene come squadra; se era del COC lo scopre la schermata
+        prefs.getString("emergenze_token", "")!!.takeIf { it.isNotEmpty() }?.let { prefs.edit().putString("squadra_token", it).remove("emergenze_token").apply() }
+        _squadraToken.value = prefs.getString("squadra_token", "")!!
+        _utente.value = Utente.da(prefs.getString("utente", null))
     }
 
     private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E) =
@@ -80,6 +85,11 @@ object AppSettings {
         get() = prefs.getBoolean("welcome_seen", false)
         set(v) = prefs.edit().putBoolean("welcome_seen", v).apply()
 
+    /** Pagine su segnalazioni e account già viste: sono arrivate dopo, a chi conosce già l'app si mostrano una volta sola. */
+    var novitaAccountViste: Boolean
+        get() = prefs.getBoolean("novita_account", false)
+        set(v) = prefs.edit().putBoolean("novita_account", v).apply()
+
     /** Controllo degli aggiornamenti su GitHub all'avvio (al massimo una volta al giorno). */
     var autoUpdateCheck: Boolean
         get() = prefs.getBoolean("auto_update_check", true)
@@ -95,12 +105,23 @@ object AppSettings {
         set(v) = prefs.edit().putBoolean("colori_daltonici", v).apply()
 
     /** Sessione dell'area amministrazione del server (vuoto = non entrato). */
+    private val _adminToken = MutableStateFlow("")
+    val adminTokenFlow: StateFlow<String> = _adminToken
     var adminToken: String
-        get() = prefs.getString("admin_token", "")!!
-        set(v) = prefs.edit().putString("admin_token", v).apply()
+        get() = _adminToken.value
+        set(v) { prefs.edit().putString("admin_token", v).apply(); _adminToken.value = v }
 
-    /** Sessione del portale gestione emergenze (token del server squadre; vuoto = non entrato). */
-    var emergenzeToken: String
-        get() = prefs.getString("emergenze_token", "")!!
-        set(v) = prefs.edit().putString("emergenze_token", v).apply()
+    /** Sessione della squadra aperta con QR o codice (vuoto = non entrato). */
+    private val _squadraToken = MutableStateFlow("")
+    val squadraTokenFlow: StateFlow<String> = _squadraToken
+    var squadraToken: String
+        get() = _squadraToken.value
+        set(v) { prefs.edit().putString("squadra_token", v).apply(); _squadraToken.value = v }
+
+    /** Account personale (null = non entrato). */
+    private val _utente = MutableStateFlow<Utente?>(null)
+    val utenteFlow: StateFlow<Utente?> = _utente
+    var utente: Utente?
+        get() = _utente.value
+        set(v) { prefs.edit().putString("utente", v?.json()).apply(); _utente.value = v }
 }

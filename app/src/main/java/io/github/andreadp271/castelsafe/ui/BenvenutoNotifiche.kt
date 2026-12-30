@@ -58,7 +58,7 @@ import io.github.andreadp271.castelsafe.data.Stations
 import io.github.andreadp271.castelsafe.data.SuonoAllarme
 import io.github.andreadp271.castelsafe.data.Voce
 
-/** Pagine del wizard in cui si compilano le impostazioni di notifica (le stesse di Altro › Notifiche). */
+/** Pagine del wizard in cui si compilano le impostazioni di notifica (le stesse di Opzioni › Notifiche). */
 internal enum class PassoNotifiche { MODI, PERMESSI, ALLERTA, SENSORI, AVVISI, TEMPORALI, ALLARME, QUIETE, RIEPILOGO }
 
 @Composable
@@ -186,7 +186,7 @@ private fun PassoSensori(s: NotifySettings) {
     if (attive.isNotEmpty()) Panel(Modifier.padding(top = 10.dp)) {
         v
         Text("Quando avvisarti", fontWeight = FontWeight.SemiBold)
-        Muted("Vale per tutte le stazioni attive e per ogni dato (livello, pioggia, vento…). Il dettaglio per stazione si cambia in Altro › Notifiche.")
+        Muted("Vale per tutte le stazioni attive e per ogni dato (livello, pioggia, vento…). Il dettaglio per stazione si cambia in Opzioni › Notifiche.")
         LIVELLI_SENSORI.forEach { (l, titolo) ->
             SceltaModo(l, titolo, modello[l] ?: Modo.NO) { m -> modello[l] = m; attive.forEach { scrivi(it, true) }; v++ }
         }
@@ -293,5 +293,5 @@ private fun PassoRiepilogo(s: NotifySettings, pagina: Int) {
         Muted("Sirena «${s.allarmeSuono.label}», " + if (s.allarmeSoloNotte) "solo dalle ${hm(s.allarmeDa)} alle ${hm(s.allarmeA)}" else "a ogni ora")
         Muted(if (s.quiete) "Quiete dalle ${hm(s.quieteDa)} alle ${hm(s.quieteA)}" + if (s.rossoSempre) " (il rosso suona comunque)" else "" else "Ore di quiete spente")
     }
-    Muted("Puoi cambiare tutto quando vuoi da Altro › Notifiche.", Modifier.padding(top = 10.dp))
+    Muted("Puoi cambiare tutto quando vuoi da Opzioni › Notifiche.", Modifier.padding(top = 10.dp))
 }

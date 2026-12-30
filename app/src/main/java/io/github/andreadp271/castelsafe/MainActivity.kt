@@ -19,6 +19,9 @@ import io.github.andreadp271.castelsafe.data.AppSettings
 import io.github.andreadp271.castelsafe.data.Updater
 import io.github.andreadp271.castelsafe.ui.availableUpdate
 import io.github.andreadp271.castelsafe.ui.isDark
+import android.content.ClipData
+import android.content.ClipboardManager
+import io.github.andreadp271.castelsafe.data.Account
 import io.github.andreadp271.castelsafe.data.History
 import io.github.andreadp271.castelsafe.data.Notifier
 import io.github.andreadp271.castelsafe.data.Repo
@@ -35,6 +38,12 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent?) {
         intent?.getStringExtra(Notifier.EXTRA_ROUTE)?.let { pendingRoute = it }
+        if (intent?.data?.fragment == "segnala") pendingRoute = "segnala" // mail con un messaggio su una segnalazione
+        // pulsante della mail: https://…/app#123456
+        intent?.data?.fragment?.takeIf { Regex("[0-9]{6}").matches(it) }?.let {
+            Account.codiceMail.value = it
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Codice CastelSafe", it))
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -56,7 +65,11 @@ class MainActivity : ComponentActivity() {
             osmdroidTileCache = File(cacheDir, "osmdroid-tiles")
         }
         enableEdgeToEdge()
-        if (savedInstanceState == null) handle(intent)
+        if (savedInstanceState == null) {
+            handle(intent)
+            // pulsante della mail: solo ad app chiusa, altrimenti si perderebbe la schermata del codice già aperta
+            if (intent?.data != null && pendingRoute == null) pendingRoute = "accesso"
+        }
         Notifier.createChannels(this)
         Notifier.schedule(this)
         setContent {

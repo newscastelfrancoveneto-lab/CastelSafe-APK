@@ -57,7 +57,7 @@ import java.time.ZoneId
 fun AvvisiScreen(nav: Nav) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
-        Bar("Avvisi", "Chiusure, divieti e notifiche ricevute")
+        Bar("Avvisi", "Chiusure, divieti e notifiche ricevute", nav::back)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             listOf("Chiusure e divieti", "Notifiche ricevute").forEachIndexed { i, label ->
                 SegmentedButton(selected = tab == i, onClick = { tab = i }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }

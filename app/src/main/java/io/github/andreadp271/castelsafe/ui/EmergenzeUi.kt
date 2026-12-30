@@ -266,8 +266,8 @@ internal fun PresenzeBox(em: Em, s: JsonObject) {
     Column(Modifier.padding(top = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text("Presenze", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold); Muted("$dentro su ${membri.size} in servizio") }
-            if (dentro < membri.size) TextButton({ em.esegui { Emergenze.presenza(sid, "*", true) } }) { Text("Tutti dentro") }
-            else TextButton({ em.esegui { Emergenze.presenza(sid, "*", false) } }) { Text("Fine per tutti") }
+            if (dentro < membri.size) TextButton({ em.esegui { Emergenze.presenza(em.coc, sid, "*", true) } }) { Text("Tutti dentro") }
+            else TextButton({ em.esegui { Emergenze.presenza(em.coc, sid, "*", false) } }) { Text("Fine per tutti") }
         }
         membri.forEach { n ->
             val a = aperta(n); val t = totale(n)
@@ -277,8 +277,8 @@ internal fun PresenzeBox(em: Em, s: JsonObject) {
                     Text(n, style = MaterialTheme.typography.bodyMedium)
                     Muted((if (a != null) "dalle ${ora(a.n("entrata") ?: 0)}" else "non in servizio") + if (t > 0) " · totale ${durata(t)}" else "")
                 }
-                if (a != null) TextButton({ em.esegui { Emergenze.presenza(sid, n, false) } }) { Text("Fine") }
-                else TextButton({ em.esegui { Emergenze.presenza(sid, n, true) } }) { Text("Inizio") }
+                if (a != null) TextButton({ em.esegui { Emergenze.presenza(em.coc, sid, n, false) } }) { Text("Fine") }
+                else TextButton({ em.esegui { Emergenze.presenza(em.coc, sid, n, true) } }) { Text("Inizio") }
             }
         }
     }

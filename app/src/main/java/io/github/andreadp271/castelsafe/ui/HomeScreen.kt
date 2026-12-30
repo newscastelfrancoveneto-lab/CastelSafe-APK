@@ -45,7 +45,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.foundation.horizontalScroll
@@ -54,12 +53,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Flood
 import androidx.compose.material.icons.filled.Landslide
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Thunderstorm
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -86,6 +88,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.andreadp271.castelsafe.data.Allerta
 import io.github.andreadp271.castelsafe.data.AllertaGiorno
+import io.github.andreadp271.castelsafe.data.AppSettings
 import io.github.andreadp271.castelsafe.data.Chiusura
 import io.github.andreadp271.castelsafe.data.Level
 import io.github.andreadp271.castelsafe.data.Notifier
@@ -112,7 +115,7 @@ fun HomeScreen(nav: Nav) {
         Repo.refreshHome(false)
     }
 
-    // permesso notifiche (Android 13+): chiesto una volta, poi gestibile da Altro > Notifiche
+    // permesso notifiche (Android 13+): chiesto una volta, poi gestibile da Opzioni > Notifiche
     var askNotif by remember { mutableStateOf(!Notifier.canNotify(ctx)) }
     // La Home sta sotto il benvenuto: se i permessi si danno lì (o nelle impostazioni di Android) il banner va aggiornato al ritorno
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -125,8 +128,17 @@ fun HomeScreen(nav: Nav) {
 
     Column(Modifier.fillMaxSize()) {
         Bar("CastelSafe", "Castelfranco Veneto", actions = {
-            IconButton(onClick = { nav.go("accesso") }) { Icon(Icons.Filled.AdminPanelSettings, "Accesso per COC, squadre e amministrazione", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            val attivi = chiusure.data.orEmpty().count { it.stato() == Chiusura.Stato.IN_CORSO }
+            IconButton(onClick = { nav.go("avvisi") }) {
+                BadgedBox(badge = { if (attivi > 0) Badge { Text("$attivi") } }) {
+                    Icon(Icons.Filled.Warning, if (attivi > 0) "Avvisi, in corso:" else "Avvisi", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             IconButton(onClick = { nav.go("contatti") }) { Icon(Icons.Filled.Call, "Numeri di emergenza", tint = MaterialTheme.colorScheme.primary) }
+            val dentro = AppSettings.utenteFlow.collectAsState().value != null || AppSettings.adminTokenFlow.collectAsState().value.isNotEmpty()
+            IconButton(onClick = { nav.go("accesso") }) {
+                Icon(Icons.Filled.Person, if (dentro) "Il tuo account" else "Entra o crea un account", tint = if (dentro) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         })
         PullToRefreshBox(
             isRefreshing = refreshing,
@@ -160,6 +172,11 @@ fun HomeScreen(nav: Nav) {
 
                 item { AllertaCard(allerta.data, allerta.loading) { nav.go("allerta") } }
                 item { ResNotice(allerta, "Bollettino e dati") }
+                item {
+                    FilledTonalButton(onClick = { nav.go("segnala") }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(ic("pericolo"), null, Modifier.size(24.dp)); Hspace(6.dp); Text("Segnala strade allagate, alberi caduti…")
+                    }
+                }
 
                 // Sensori
                 item { SectionTitle("Sensori ARPAV") }
@@ -207,7 +224,7 @@ fun HomeScreen(nav: Nav) {
                 val lista = chiusure.data.orEmpty().filter { it.stato() != Chiusura.Stato.CONCLUSO }
                 item { SectionTitle("Avvisi e chiusure") }
                 item {
-                    Panel(onClick = { nav.tab("avvisi") }) {
+                    Panel(onClick = { nav.go("avvisi") }) {
                         val inCorso = lista.count { it.stato() == Chiusura.Stato.IN_CORSO }
                         val prog = lista.size - inCorso
                         Text(

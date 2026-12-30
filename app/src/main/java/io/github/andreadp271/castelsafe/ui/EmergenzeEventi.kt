@@ -15,7 +15,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private fun dataOra(t: Long?) = t?.let { SimpleDateFormat("d MMM yyyy HH:mm", Locale.ITALY).format(Date(it * 1000)) } ?: "—"
+internal fun dataOra(t: Long?) = t?.let { SimpleDateFormat("d MMM yyyy HH:mm", Locale.ITALY).format(Date(it * 1000)) } ?: "—"
 private fun JsonObject.titolo() = s("nome").ifBlank { "Emergenza senza nome" }
 
 /** Nessuna emergenza in corso (solo COC): apri una nuova emergenza oppure rileggi il log delle passate. */
@@ -40,7 +40,7 @@ internal fun EmergenzeChiusa(em: Em) {
             if (diario.isEmpty()) item { Muted("Il diario è vuoto.") }
             items(diario) { v ->
                 Panel(padding = 12.dp) {
-                    Muted("${v.s("squadra").ifBlank { "COC" }} · ${dataOra(v.n("t"))}")
+                    Muted(listOf(v.s("squadra").ifBlank { "COC" }, dataOra(v.n("t")), v.s("operatore")).filter { it.isNotEmpty() }.joinToString(" · "))
                     Text(v.s("testo"))
                 }
             }

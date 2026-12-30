@@ -11,6 +11,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.andreadp271.castelsafe.data.Admin
 import io.github.andreadp271.castelsafe.data.Config
+import io.github.andreadp271.castelsafe.data.Gestione
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
@@ -25,26 +26,30 @@ internal fun JsonElement.props() = (this as? JsonObject)?.get("properties") as? 
  * shortcut: la geometria (strade/aree) non si modifica qui, e un avviso nuovo richiede la mappa: restano sul sito.
  */
 @Composable
-fun AdminChiusure(onScaduta: () -> Unit) {
+fun AdminChiusure(g: Gestione, onScaduta: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var avvisi by remember { mutableStateOf<List<JsonElement>?>(null) }
+    var avvisi by remember { mutableStateOf<List<JsonObject>?>(null) }
     var errore by remember { mutableStateOf<String?>(null) }
-    var modifica by remember { mutableStateOf<Int?>(null) }
-    var editor by remember { mutableStateOf<Int?>(null) } // -1 = avviso nuovo, altrimenti indice di cui cambiare il tracciato
+    var nonSalvato by remember { mutableStateOf<String?>(null) }
+    var modifica by remember { mutableStateOf<JsonObject?>(null) }
+    var nuovo by remember { mutableStateOf(false) }
+    var editor by remember { mutableStateOf<JsonObject?>(null) } // avviso di cui cambiare il tracciato
     var condividi by remember { mutableStateOf<JsonObject?>(null) }
-    var elimina by remember { mutableStateOf<Int?>(null) } // -1 = tutti
+    var elimina by remember { mutableStateOf<List<JsonObject>?>(null) }
     var lavoro by remember { mutableStateOf(false) }
 
     fun gestisci(e: Throwable) { if (e is Admin.NonAutorizzato) onScaduta() else errore = e.message ?: "Operazione non riuscita" }
     fun carica() = scope.launch {
         errore = null
-        runCatching { Admin.chiusure() }.onSuccess { avvisi = it }.onFailure(::gestisci)
+        runCatching { g.chiusure() }.onSuccess { avvisi = it }.onFailure(::gestisci)
     }
-    /** Salva l'elenco intero (il server accetta solo la raccolta completa) e ricarica. */
-    fun salva(nuovi: List<JsonElement>) = scope.launch {
-        lavoro = true; errore = null
-        runCatching { Admin.salvaChiusure(nuovi) }.onSuccess { avvisi = nuovi; modifica = null; editor = null }.onFailure(::gestisci)
+    /** Salva o elimina e ricarica: insieme alla propria modifica arrivano quelle degli altri. */
+    fun esegui(blocco: suspend () -> Unit) = scope.launch {
+        lavoro = true
+        runCatching { blocco() }.onSuccess { modifica = null; editor = null; nuovo = false }
+            .onFailure { if (it is Admin.NonAutorizzato) onScaduta() else nonSalvato = it.message ?: "Operazione non riuscita" }
+        carica().join()
         lavoro = false
     }
     LaunchedEffect(Unit) { carica() }
@@ -56,8 +61,8 @@ fun AdminChiusure(onScaduta: () -> Unit) {
             Text("Avvisi sulla mappa", fontWeight = FontWeight.SemiBold)
             Muted("Vie e corsi d'acqua si scelgono toccandoli sulla mappa (dati OpenStreetMap).")
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ editor = -1 }, enabled = !lavoro) { Text("Nuovo avviso") }
-                TextButton({ openUrl(ctx, Config.SITE_URL + "admin.html") }) { Text("Pagina web") }
+                Button({ nuovo = true }, enabled = !lavoro) { Text("Nuovo avviso") }
+                if (g === Admin.gestione) TextButton({ openUrl(ctx, Config.SITE_URL + "admin.html") }) { Text("Pagina web") }
             }
         }
         when {
@@ -71,36 +76,30 @@ fun AdminChiusure(onScaduta: () -> Unit) {
                         Muted((if (p["daily"]?.jsonPrimitive?.booleanOrNull == true) "dal ${p.str("startDate")} al ${p.str("endDate")}, ogni giorno ${p.str("startTime")}–${p.str("endTime")}" else "${p.str("startDate")} ${p.str("startTime")} → ${p.str("endDate")} ${p.str("endTime")}") + if (p["silent"]?.jsonPrimitive?.booleanOrNull == true) " · senza notifica" else "")
                         if (p.str("description").isNotBlank()) Text(p.str("description"), Modifier.padding(top = 4.dp))
                         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton({ modifica = i }, enabled = !lavoro) { Text("Testi") }
-                            OutlinedButton({ editor = i }, enabled = !lavoro) { Text("Tracciato") }
-                            OutlinedButton({ condividi = f as? JsonObject }) { Text("Condividi") }
-                            OutlinedButton({ elimina = i }, enabled = !lavoro) { Text("Elimina") }
+                            OutlinedButton({ modifica = f }, enabled = !lavoro) { Text("Testi") }
+                            OutlinedButton({ editor = f }, enabled = !lavoro) { Text("Tracciato") }
+                            OutlinedButton({ condividi = f }) { Text("Condividi") }
+                            OutlinedButton({ elimina = listOf(f) }, enabled = !lavoro) { Text("Elimina") }
                         }
                     }
                 }
-                TextButton({ elimina = -1 }, enabled = !lavoro) { Text("Elimina tutti gli avvisi", color = MaterialTheme.colorScheme.error) }
+                TextButton({ elimina = lista }, enabled = !lavoro) { Text("Elimina tutti gli avvisi", color = MaterialTheme.colorScheme.error) }
             }
         }
     }
 
-    val m = modifica
     condividi?.let { CondividiChiusura(it) { condividi = null } }
-    val ed = editor
-    if (ed != null && lista != null && ed < lista.size) EditorChiusura(lista.getOrNull(ed)?.jsonObject, lavoro, { editor = null }) { nuovo ->
-        salva(if (ed < 0) lista + nuovo else lista.toMutableList().also { it[ed] = nuovo })
+    if (nuovo || editor != null) EditorChiusura(editor, lavoro, { editor = null; nuovo = false }) { f -> esegui { g.salvaChiusura(f, editor) } }
+    modifica?.let { f ->
+        ModificaAvviso(f.props(), "Modifica avviso", lavoro, { modifica = null }) { props -> esegui { g.salvaChiusura(JsonObject(f + ("properties" to props)), f) } }
     }
-    if (m != null && lista != null && m in lista.indices) ModificaAvviso(lista[m].props(), "Modifica avviso", lavoro, { modifica = null }) { props ->
-        val f = lista[m].jsonObject
-        salva(lista.toMutableList().also { it[m] = JsonObject(f + ("properties" to props)) })
+    elimina?.let { quali ->
+        val uno = quali.singleOrNull()
+        ConfermaDialog(if (uno != null) "Eliminare questo avviso?" else "Eliminare TUTTI gli avvisi?", uno?.props()?.str("title") ?: "Sono ${quali.size} avvisi.", "Elimina", true,
+            { esegui { quali.forEach { g.eliminaChiusura(it) } } }) { elimina = null }
     }
-    val e = elimina
-    if (e != null && lista != null) AlertDialog(
-        onDismissRequest = { elimina = null },
-        title = { Text(if (e < 0) "Eliminare TUTTI gli avvisi?" else "Eliminare questo avviso?") },
-        text = { if (e >= 0) Text(lista.getOrNull(e)?.props()?.str("title").orEmpty()) },
-        confirmButton = { TextButton({ elimina = null; salva(if (e < 0) emptyList() else lista.filterIndexed { i, _ -> i != e }) }) { Text("Elimina") } },
-        dismissButton = { TextButton({ elimina = null }) { Text("Annulla") } },
-    )
+    // per ultimo: resta sopra l'editor, che non perde quanto scritto
+    nonSalvato?.let { AlertDialog({ nonSalvato = null }, title = { Text("Modifica non riuscita") }, text = { Text(it) }, confirmButton = { TextButton({ nonSalvato = null }) { Text("OK") } }) }
 }
 
 @Composable

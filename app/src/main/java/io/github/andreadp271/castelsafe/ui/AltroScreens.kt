@@ -145,7 +145,7 @@ fun InfoScreen(nav: Nav) {
             }
             item {
                 InfoBlock("Notifiche", "L'app non usa servizi Google: controlla da sola il server di CastelSafe ogni 15 minuti circa e ogni volta che la apri. " +
-                    "Per non perdere avvisi, consenti le notifiche e togli la restrizione di batteria da Altro › Notifiche. " +
+                    "Per non perdere avvisi, consenti le notifiche e togli la restrizione di batteria da Opzioni › Notifiche. " +
                     "Per ogni tipo di avviso (allerta, sensori, avvisi, temporali, comunicazioni) e ogni livello scegli se riceverlo, in silenzio, con suono o come allarme, e imposti le ore di quiete.")
             }
             item {
@@ -154,9 +154,11 @@ fun InfoScreen(nav: Nav) {
                     "Le squadre vedono solo le proprie indicazioni e aggiornano stato e posizione.")
             }
             item {
-                InfoBlock("Privacy e statistiche", "Nessun account, nessun cookie, nessuna posizione inviata. Per contare quante persone usano l'app, " +
+                InfoBlock("Privacy e statistiche", "L'app si usa senza account. Se ne crei uno, sul server restano la mail, il nome, la password cifrata, la data dell'ultimo accesso e le funzioni attive (per chi ne ha, anche cosa modifica o invia con quelle): puoi cancellarli da Opzioni › Account. " +
+                    "Le segnalazioni che invii restano sul server con il tuo account: nome, mail, telefono e foto (se li aggiungi) e i messaggi della chat li vede solo chi le gestisce, sulla mappa compaiono tipo, punto, indirizzo e descrizione. La foto viene ridotta e ripulita dai dati nascosti (posizione, telefono) prima dell'invio, e si cancella 90 giorni dopo l'ultima modifica della segnalazione, come telefono e chat. Se la segnalazione passa al COC, nome e telefono restano anche nel registro dell'emergenza. Per scrivere l'indirizzo, l'app chiede a OpenStreetMap quale via c'è nel punto scelto. " +
+                    "Nessun cookie. Per contare quante persone usano l'app, " +
                     "il telefono conserva un codice casuale che il server trasforma con una chiave diversa ogni giorno: non è possibile risalire a te " +
-                    "né seguirti da un giorno all'altro, e l'indirizzo IP non viene salvato. La posizione GPS, se la attivi, resta sul telefono e serve solo a mostrarti sulla mappa.")
+                    "né seguirti da un giorno all'altro, e l'indirizzo IP non viene salvato. La posizione GPS, se la attivi, resta sul telefono e serve solo a mostrarti sulla mappa; le squadre possono scegliere di condividerla con il COC.")
             }
             item {
                 InfoBlock("Fonti dei dati", "Bollettini di allerta: Protezione Civile Regione Veneto. Sensori e previsioni: ARPAV Veneto (CC BY 4.0), dati in tempo reale non validati. " +

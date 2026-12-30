@@ -31,12 +31,9 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalAutofill
 import androidx.compose.ui.platform.LocalAutofillTree
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import io.github.andreadp271.castelsafe.data.Admin
 import io.github.andreadp271.castelsafe.data.AppSettings
 import io.github.andreadp271.castelsafe.data.Emergenze
 import com.journeyapps.barcodescanner.ScanContract
@@ -49,108 +46,87 @@ import kotlinx.serialization.json.JsonObject
 
 /** Gestione emergenze nativa (COC e squadre), con il tema e le barre del resto dell'app. */
 @Composable
-fun EmergenzeScreen(nav: Nav) {
-    var entrato by remember { mutableStateOf(AppSettings.emergenzeToken.isNotEmpty()) }
+fun EmergenzeScreen(nav: Nav, coc: Boolean) {
+    val token = if (coc) tokenCoc() else AppSettings.squadraTokenFlow.collectAsState().value
+    var entrato by remember(token) { mutableStateOf(token.isNotEmpty()) }
     val scope = rememberCoroutineScope()
-    if (entrato) EmergenzeStato(nav::back, onEsci = { entrato = false }, onLogout = { scope.launch { Emergenze.logout(); entrato = false } })
+    if (entrato) EmergenzeStato(coc, nav::back, onEsci = { entrato = false },
+        // dal COC si esce uscendo dall'account
+        onLogout = if (coc) null else { { scope.launch { Emergenze.logoutSquadra(); entrato = false } } })
     else Column(Modifier.fillMaxSize()) {
-        Bar("Gestione emergenze", "Portale COC e squadre", onBack = nav::back)
-        EmergenzeLogin(onEntrato = { entrato = true }, onAdmin = { nav.go("admin") })
+        Bar("Gestione emergenze", if (coc) "Sala COC" else "Squadre", onBack = nav::back)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(screenPadding)) {
+            if (coc) Panel {
+                Text("Area COC non disponibile", fontWeight = FontWeight.SemiBold)
+                Muted("Serve un account con la funzione COC, attivata dall'amministratore.")
+                Button({ nav.go("accesso") }, Modifier.padding(top = 8.dp)) { Text("Vai all'accesso") }
+            } else SquadraLogin { entrato = true }
+        }
     }
 }
 
-/** Accesso unico: squadra (QR o codice) oppure utente e password: utente «coc» per il COC, qualsiasi altro è l'admin. */
+/** [Emergenze.tokenCoc] che si aggiorna quando si entra o si esce. */
 @Composable
-@OptIn(ExperimentalComposeUiApi::class)
-internal fun EmergenzeLogin(onEntrato: () -> Unit, onAdmin: () -> Unit) {
+internal fun tokenCoc(): String {
+    AppSettings.utenteFlow.collectAsState().value; AppSettings.adminTokenFlow.collectAsState().value
+    return Emergenze.tokenCoc
+}
+
+/** Accesso delle squadre: QR d'invito o codice, senza account. Lo scorrimento lo mette chi lo usa. */
+@Composable
+internal fun SquadraLogin(onEntrato: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var ruolo by remember { mutableIntStateOf(0) } // 0 squadra, 1 COC o admin
-    val gestione = ruolo == 1
-    var utente by remember { mutableStateOf("") }
-    val coc = gestione && utente.trim().equals("coc", ignoreCase = true)
-    val admin = gestione && utente.isNotBlank() && !coc
-    var segreto by remember { mutableStateOf("") }
-    var vedi by remember { mutableStateOf(false) } // occhio: password in chiaro
+    val ctx = LocalContext.current
+    var codice by remember { mutableStateOf("") }
     var errore by remember { mutableStateOf<String?>(null) }
     var attesa by remember { mutableStateOf(false) }
-    fun entra(daQr: String? = null) {
-        val chi = if (daQr != null) false else coc
-        val cosa = daQr ?: segreto
-        if (cosa.isBlank() || attesa || (gestione && daQr == null && utente.isBlank())) return
+    fun entra(daQr: Boolean = false) {
+        if (codice.isBlank() || attesa) return
         attesa = true
         scope.launch {
-            runCatching { if (admin && daQr == null) Admin.login(utente, cosa) else Emergenze.login(chi, cosa) }
-                .onSuccess { if (admin && daQr == null) onAdmin() else onEntrato() }
-                .onFailure { errore = (if (daQr != null) "QR letto, ma l'accesso non è riuscito: " else "") + (it.message ?: "Accesso non riuscito") }
+            runCatching { Emergenze.loginSquadra(codice) }.onSuccess { onEntrato() }
+                .onFailure { errore = (if (daQr) "QR letto, ma l'accesso non è riuscito: " else "") + (it.message ?: "Accesso non riuscito") }
             attesa = false
         }
     }
-    val ctx = LocalContext.current
     fun daTesto(testo: String?) {
         if (testo == null) return
         val c = codiceDaQr(testo)
-        if (c == null) { ruolo = 0; errore = "Questo QR non è un invito per una squadra."; return }
-        ruolo = 0; segreto = c; errore = null
-        entra(c)
+        if (c == null) { errore = "Questo QR non è un invito per una squadra."; return }
+        codice = c; errore = null
+        entra(daQr = true)
     }
     val scanner = rememberLauncherForActivityResult(ScanContract()) { r -> daTesto(r.contents) }
     val foto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
             val t = withContext(Dispatchers.Default) { leggiQrDaFoto(ctx, uri) }
-            if (t == null) { ruolo = 0; errore = "Nessun QR trovato nella foto: riprova con un'immagine più nitida." } else daTesto(t)
+            if (t == null) errore = "Nessun QR trovato nella foto: riprova con un'immagine più nitida." else daTesto(t)
         }
     }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(screenPadding)) {
-        Panel {
-            TestataScheda(ic("protezione"), MaterialTheme.colorScheme.primary, "Accesso riservato", "Per il COC e per le squadre di protezione civile")
-            Spacer(Modifier.height(16.dp))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf("Squadra", "COC / Admin").forEachIndexed { i, label ->
-                    SegmentedButton(ruolo == i, { ruolo = i; segreto = ""; utente = ""; errore = null }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            if (!gestione) {
-                Button({
-                    scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Inquadra il QR d'invito della squadra")
-                        .setBeepEnabled(false).setOrientationLocked(false))
-                }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !attesa) {
-                    Icon(ic("qr"), null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Inquadra il QR d'invito")
-                }
-                TextButton({ foto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.fillMaxWidth(), enabled = !attesa) {
-                    Text("Usa una foto o uno screenshot del QR")
-                }
-                Muted("oppure scrivi il codice", Modifier.fillMaxWidth().padding(vertical = 4.dp))
-            }
-            if (gestione) OutlinedTextField(
-                utente, { utente = it; errore = null }, Modifier.fillMaxWidth().padding(bottom = 8.dp)  .autofill(AutofillType.Username) { utente = it },
-                label = { Text("Utente") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next),
-            )
-            OutlinedTextField(
-                segreto, { segreto = it; errore = null }, Modifier.fillMaxWidth().then(if (gestione) Modifier.autofill(AutofillType.Password) { segreto = it } else Modifier),
-                label = { Text(if (gestione) "Password" else "Codice della squadra") }, singleLine = true,
-                visualTransformation = if (ruolo != 0 && !vedi) PasswordVisualTransformation() else VisualTransformation.None,
-                trailingIcon = if (ruolo != 0) { {
-                    IconButton({ vedi = !vedi }) {
-                        Icon(if (vedi) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (vedi) "Nascondi la password" else "Mostra la password")
-                    }
-                } } else null,
-                keyboardOptions = KeyboardOptions(capitalization = if (ruolo != 0) KeyboardCapitalization.None else KeyboardCapitalization.Characters, imeAction = ImeAction.Go),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { entra() }),
-                isError = errore != null,
-                supportingText = if (gestione && errore == null) null else { { Text(errore ?: "Il codice di 6 caratteri ricevuto con l'invito.") } },
-            )
-            Spacer(Modifier.height(8.dp))
-            (if (gestione) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()).let { col ->
-            Button({ entra() }, Modifier.fillMaxWidth(), enabled = segreto.isNotBlank() && (!gestione || utente.isNotBlank()) && !attesa, colors = col) { Text(if (attesa) "Accesso…" else "Entra") } }
+    Panel {
+        Muted("Per le squadre di protezione civile: serve il QR o il codice ricevuto con l'invito, senza account.", Modifier.padding(bottom = 12.dp))
+        FilledTonalButton({
+            scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Inquadra il QR d'invito della squadra")
+                .setBeepEnabled(false).setOrientationLocked(false))
+        }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !attesa) {
+            Icon(ic("qr"), null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Inquadra il QR d'invito")
         }
+        TextButton({ foto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.fillMaxWidth(), enabled = !attesa) {
+            Text("Usa una foto o uno screenshot del QR")
+        }
+        OutlinedTextField(
+            codice, { codice = it; errore = null }, Modifier.fillMaxWidth(), label = { Text("Codice della squadra") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Go),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { entra() }),
+            isError = errore != null, supportingText = { Text(errore ?: "Sono 6 caratteri.") },
+        )
+        FilledTonalButton({ entra() }, Modifier.fillMaxWidth().padding(top = 8.dp), enabled = codice.isNotBlank() && !attesa) { Text(if (attesa) "Accesso…" else "Entra nella squadra") }
     }
 }
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () -> Unit) {
+private fun EmergenzeStato(comeCoc: Boolean, onBack: () -> Unit, onEsci: () -> Unit, onLogout: (() -> Unit)?) {
     val scope = rememberCoroutineScope()
     var st by remember { mutableStateOf<JsonObject?>(null) }
     var aggiornato by remember { mutableStateOf(0L) }
@@ -167,10 +143,11 @@ private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () 
     LaunchedEffect(Unit) { coloriDaltonici = AppSettings.daltonici }
 
     suspend fun carica() {
-        runCatching { Emergenze.stato() }
+        runCatching { Emergenze.stato(comeCoc) }
             .onSuccess {
-                st = it; aggiornato = adesso()
                 val coc = it.s("ruolo") == "coc"
+                if (coc != comeCoc) { Emergenze.logoutSquadra(); onEsci(); return } // sessione COC con la vecchia password condivisa: non si usa più
+                st = it; aggiornato = adesso()
                 val ids = (if (coc) it.list("richieste").filter { r -> r["gestita"].let { g -> g == null || g is kotlinx.serialization.json.JsonNull } }
                     else it.list("messaggi").filter { m -> m["letto"].let { l -> l == null || l is kotlinx.serialization.json.JsonNull } }).map { x -> x.s("id") }
                 val nuovi = noti?.let { n -> ids.filter { x -> x !in n } }.orEmpty()
@@ -207,7 +184,7 @@ private fun EmergenzeStato(onBack: () -> Unit, onEsci: () -> Unit, onLogout: () 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Bar("Gestione emergenze", sotto, onBack = onBack, actions = {
-                IconButton({ dialogo = { chiudi -> ConfermaDialog("Esci", "Uscire dal gestionale? Per rientrare servirà di nuovo ${if (em?.coc == true) "la password" else "il codice"}.", "Esci", false, onLogout, chiudi) } }) {
+                if (onLogout != null) IconButton({ dialogo = { chiudi -> ConfermaDialog("Esci", "Uscire dal gestionale? Per rientrare servirà di nuovo il codice.", "Esci", false, onLogout, chiudi) } }) {
                     Icon(ic("esci"), "Esci dal gestionale")
                 }
             })
@@ -268,7 +245,7 @@ private fun iconaTab(v: String): String = when (v) {
 /** Fa riconoscere il campo ai gestori di password (Bitwarden…): l'autofill di Compose 1.7 non ha ancora l'API pubblica semplice. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun Modifier.autofill(tipo: AutofillType, onFill: (String) -> Unit): Modifier {
+internal fun Modifier.autofill(tipo: AutofillType, onFill: (String) -> Unit): Modifier {
     val nodo = remember { AutofillNode(listOf(tipo), onFill = onFill) }
     val autofill = LocalAutofill.current
     LocalAutofillTree.current += nodo

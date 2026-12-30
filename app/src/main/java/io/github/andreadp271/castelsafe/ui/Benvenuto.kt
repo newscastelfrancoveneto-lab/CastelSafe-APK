@@ -23,10 +23,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Flood
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -39,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,16 +55,41 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.andreadp271.castelsafe.data.AppSettings
 import io.github.andreadp271.castelsafe.data.Notifier
 import kotlinx.coroutines.launch
 
 private data class Pagina(val icona: ImageVector, val titolo: String, val testo: String, val punti: List<String> = emptyList(), val passo: PassoNotifiche? = null)
 
+/** Segnalazioni e account: nella guida completa, e da sole per chi l'aveva già vista prima che arrivassero. */
+private val pagineAccount = listOf(
+    Pagina(
+        Icons.Filled.Campaign, "Segnala un problema",
+        "Strada allagata, albero caduto, buca, frana: indica il punto sulla mappa e, se vuoi, aggiungi una foto.",
+        listOf(
+            "Il pulsante per segnalare è in Home, sotto il bollettino.",
+            "Chi gestisce le segnalazioni la controlla e, se serve, ti scrive in chat.",
+            "Se è confermata compare sulla mappa, senza il tuo nome e senza la foto.",
+            "Qualcuno è in pericolo? Chiama il 112: le segnalazioni non vengono lette subito.",
+        ),
+    ),
+    Pagina(
+        Icons.Filled.Person, "Il tuo account",
+        "Serve solo per inviare segnalazioni. Allerte, sensori, mappa e notifiche funzionano anche senza.",
+        listOf(
+            "Bastano nome e mail: ti arriva un codice, poi scegli la password.",
+            "Lo trovi in alto a destra nella Home, con l'icona della persona.",
+            "Lo stesso account vale anche sul sito.",
+            "Le squadre di volontari entrano da lì con il QR o il codice del COC, senza account.",
+        ),
+    ),
+)
+
 private val pagine = listOf(
     Pagina(
         Icons.Filled.Home, "Benvenuto in CastelSafe",
-        "La protezione civile di Castelfranco Veneto sempre con te: allerte, fiumi, avvisi e mappa, senza pubblicità e senza account.",
-        listOf("Scorri per scoprire cosa puoi fare.", "Puoi saltare: la guida si rivede da Impostazioni."),
+        "La protezione civile di Castelfranco Veneto sempre con te: allerte, fiumi, avvisi e mappa, senza pubblicità e senza obbligo di account.",
+        listOf("Scorri per scoprire cosa puoi fare.", "Puoi saltare: la guida si rivede da Opzioni."),
     ),
     Pagina(
         Icons.Filled.Warning, "Allerte meteo",
@@ -87,7 +115,7 @@ private val pagine = listOf(
         "La mappa mostra le aree di protezione civile, i corsi d'acqua e le strade o aree chiuse.",
         listOf(
             "Con i livelli accendi o spegni ogni elemento, compreso il radar che mostra dove sta piovendo.",
-            "Nella scheda Avvisi trovi chiusure, divieti e pericoli, in corso e programmati.",
+            "In Home, l'icona Avvisi accanto al telefono apre chiusure, divieti e pericoli, in corso e programmati.",
             "Tocca un punto sulla mappa per i dettagli e per navigare fin lì.",
         ),
     ),
@@ -97,12 +125,13 @@ private val pagine = listOf(
         listOf(
             "Aggiungi i widget CastelSafe: allerta, grafico dei sensori e radar della pioggia.",
             "\"Cosa fare in caso di allerta\" ha i passi per ogni rischio, dal kit di emergenza ai numeri utili.",
-            "In Impostazioni cambi tema, schermata iniziale e controlli degli aggiornamenti.",
+            "In Opzioni cambi tema, schermata iniziale e controlli degli aggiornamenti.",
         ),
     ),
+    *pagineAccount.toTypedArray(),
     Pagina(
         Icons.Filled.Notifications, "Ora le notifiche",
-        "Nelle prossime pagine scegli cosa ricevere e come, per ogni cosa e per ogni livello. Ogni scelta vale subito e la cambi quando vuoi da Altro › Notifiche. Prima, i quattro modi:",
+        "Nelle prossime pagine scegli cosa ricevere e come, per ogni cosa e per ogni livello. Ogni scelta vale subito e la cambi quando vuoi da Opzioni › Notifiche. Prima, i quattro modi:",
         passo = PassoNotifiche.MODI,
     ),
     Pagina(Icons.Filled.Notifications, "Permessi e batteria", "Senza il permesso le notifiche non arrivano. Alcuni telefoni chiudono le app in background: togli la restrizione di batteria per non perdere avvisi.", passo = PassoNotifiche.PERMESSI),
@@ -115,9 +144,11 @@ private val pagine = listOf(
     Pagina(Icons.Filled.Home, "Tutto pronto", "Ecco cosa hai scelto.", passo = PassoNotifiche.RIEPILOGO),
 )
 
-/** Introduzione alle funzioni dell'app: al primo avvio e, su richiesta, da Impostazioni. */
+/** Introduzione alle funzioni dell'app: al primo avvio e, su richiesta, da Opzioni. */
 @Composable
-fun Benvenuto(onDone: () -> Unit) {
+fun Benvenuto(soloNovita: Boolean = false, onAccount: () -> Unit, onDone: () -> Unit) {
+    val pagine = if (soloNovita) pagineAccount else pagine
+    val dentro = AppSettings.utenteFlow.collectAsState().value != null || AppSettings.adminTokenFlow.collectAsState().value.isNotEmpty()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val stato = rememberPagerState { pagine.size }
@@ -158,9 +189,10 @@ fun Benvenuto(onDone: () -> Unit) {
                 Text("${stato.currentPage + 1} di ${pagine.size}", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
+            if (ultima && !dentro) FilledTonalButton(onClick = onAccount, Modifier.fillMaxWidth().padding(bottom = 8.dp)) { Text("Entra o crea un account") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (stato.currentPage > 0) OutlinedButton(onClick = { vai(stato.currentPage - 1) }, Modifier.weight(1f)) { Text("Indietro") }
-                Button(onClick = { if (ultima) onDone() else vai(stato.currentPage + 1) }, Modifier.weight(1f)) { Text(if (ultima) "Inizia" else "Avanti") }
+                Button(onClick = { if (ultima) onDone() else vai(stato.currentPage + 1) }, Modifier.weight(1f)) { Text(if (!ultima) "Avanti" else if (soloNovita) "Fine" else "Inizia") }
             }
         }
     }

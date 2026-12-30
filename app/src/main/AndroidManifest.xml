@@ -45,6 +45,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Pulsante "Apri CastelSafe" della mail col codice: verificato con /.well-known/assetlinks.json del server -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="andrea.tail04be23.ts.net" android:path="/app" />
+            </intent-filter>
         </activity>
 
         <!-- Lettore del QR d'invito (gestione emergenze): segue la rotazione del telefono, di solito in verticale -->

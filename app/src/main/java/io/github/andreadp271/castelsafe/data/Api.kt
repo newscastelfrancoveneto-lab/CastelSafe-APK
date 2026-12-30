@@ -82,6 +82,8 @@ object Api {
         json.parseToJsonElement(s).jsonObject.mapValues { json.decodeFromJsonElement(StatoStazione.serializer(), it.value) }
 
     suspend fun closuresRaw(): String = withContext(Dispatchers.IO) { getText(url("/api/closures")) }
+    suspend fun segnalazioniRaw(): String = withContext(Dispatchers.IO) { getText(url("/api/segnalazioni")) }
+    fun parseSegnalazioni(s: String): List<kotlinx.serialization.json.JsonObject> = json.parseToJsonElement(s).jsonArray.map { it.jsonObject }
     suspend fun meteoRaw(): String = withContext(Dispatchers.IO) { getText(url("/api/arpav/bollettino-utenti")) }
     suspend fun stationXml(id: String): String = withContext(Dispatchers.IO) { getText(url("/api/arpav/xml/$id")) }
 

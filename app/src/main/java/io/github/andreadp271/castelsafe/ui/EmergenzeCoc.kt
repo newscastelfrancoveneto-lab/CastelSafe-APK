@@ -584,6 +584,7 @@ private fun VoceDiario(em: Em, d: JsonObject) {
                 if (daSquadra) Etichetta("dalla squadra", Color(0xFF2563EB))
             }
             Text(d.s("testo"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (d.s("operatore").isNotEmpty()) Muted("da ${d.s("operatore")}")
         }
     }
 }

@@ -39,8 +39,8 @@ android {
     buildTypes {
         // App di prova installabile accanto a quella ufficiale (firma diversa, stesso telefono)
         debug {
-            applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
+            applicationIdSuffix = ".pre"
+            versionNameSuffix = "-pre"
         }
         release {
             isMinifyEnabled = true

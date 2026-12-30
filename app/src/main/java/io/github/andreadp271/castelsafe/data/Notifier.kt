@@ -308,6 +308,7 @@ object Notifier {
     private const val CH_SERVIZIO = "servizio"
     private const val CH_AGGIORNAMENTI = "aggiornamenti"
     private const val CH_FERMI = "dati_fermi"
+    private const val CH_CHAT = "chat_segnalazioni"
     /** Senza un controllo riuscito per tanto tempo il server si considera fermo. */
     private const val SERVER_FERMO_MIN = 45L
     /** GitHub concede 60 richieste l'ora per rete: una ogni 15 minuti sono 4 richieste l'ora. */
@@ -341,6 +342,9 @@ object Notifier {
         }
         list += NotificationChannel(CH_FERMI, "Dati fermi", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Server non raggiungibile o stazione che non aggiorna più i dati"
+        }
+        list += NotificationChannel(CH_CHAT, "Chat delle segnalazioni", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Messaggi sulle segnalazioni che hai inviato o che gestisci"
         }
         nm.createNotificationChannels(list)
     }
@@ -466,6 +470,48 @@ object Notifier {
         if (runCatching { nm.notify(CH_AGGIORNAMENTI, 0, n) }.isSuccess) { s.aggiornamentoNotificato = r.version; s.esitoAgg = "$quando: notificata ${r.version}" }
         else s.esitoAgg = "$quando: invio della notifica non riuscito"
     }
+
+    /** Messaggi nuovi sulle segnalazioni inviate e su quelle da gestire: una notifica per chat, ripetuta solo se arriva altro. */
+    suspend fun controllaChat(ctx: Context) {
+        AppSettings.init(ctx)
+        val u = AppSettings.utente
+        if (!canNotify(ctx)) return
+        if (u != null) runCatching { avvisaChat(ctx, "mia", "mia", Account.chatNuove()) }
+        if (AppSettings.adminToken.isNotEmpty()) runCatching { avvisaChat(ctx, "gestione", "admin", Admin.gestione.chatNuove()) }
+        else if (u?.segnalazioni == true) runCatching { avvisaChat(ctx, "gestione", "gestione", Account.gestione.chatNuove()) }
+    }
+
+    private fun avvisaChat(ctx: Context, chi: String, lato: String, nuove: List<kotlinx.serialization.json.JsonObject>) {
+        val p = ctx.getSharedPreferences("notify", Context.MODE_PRIVATE)
+        fun kotlinx.serialization.json.JsonObject.t(k: String) = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+        for (c in nuove) {
+            val id = c.t("id")
+            val ultimo = c.t("ultimo").toLongOrNull() ?: continue
+            if (ultimo <= p.getLong("chat_$chi", 0)) continue
+            val intent = Intent(ctx, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(EXTRA_ROUTE, "chat/$lato/$id")
+            val pi = PendingIntent.getActivity(ctx, "chat-$chi-$id".hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val testo = c.t("testo").ifEmpty { "Foto" }
+            val n = NotificationCompat.Builder(ctx, CH_CHAT)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(0xFF8D021F.toInt())
+                .setContentTitle(if (chi == "mia") "Messaggio sulla tua segnalazione" else "Risposta a una segnalazione")
+                .setContentText(testo)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(testo))
+                .setSubText(c.t("indirizzo").ifEmpty { null })
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .build()
+            runCatching { NotificationManagerCompat.from(ctx).notify("chat-$chi-$id", 0, n) }
+        }
+        // gli id crescono su tutte le chat: dopo il giro basta ricordare il più alto
+        nuove.mapNotNull { it.t("ultimo").toLongOrNull() }.maxOrNull()?.let { m -> if (m > p.getLong("chat_$chi", 0)) p.edit().putLong("chat_$chi", m).apply() }
+    }
+
+    /** Chat aperta: la sua notifica non serve più. */
+    fun chatLetta(ctx: Context, chi: String, id: String) = NotificationManagerCompat.from(ctx).cancel("chat-$chi-$id", 0)
 
     private fun avvisoFermo(ctx: Context, tag: String, titolo: String, testo: String) {
         if (!canNotify(ctx)) return
@@ -738,6 +784,7 @@ class FeedWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             runCatching { io.github.andreadp271.castelsafe.widget.Widgets.updateAll(applicationContext) }
         }
         runCatching { Notifier.controllaAggiornamento(applicationContext) }
+        runCatching { Notifier.controllaChat(applicationContext) }
         return try {
             Notifier.check(applicationContext)
             s.lastCheck = System.currentTimeMillis()

@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.andreadp271.castelsafe.data.Emergenze
+import io.github.andreadp271.castelsafe.data.Repo
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -171,7 +172,7 @@ internal fun chiudiEmergenza(em: Em, g: JsonObject, dopo: () -> Unit = {}) = em.
                 }
             }
         },
-        confirmButton = { TextButton({ em.esegui { Emergenze.segnalazioneChiudi(g.s("id"), scelta) }; chiudi(); dopo() }) { Text("Chiudi") } },
+        confirmButton = { TextButton({ em.esegui { Emergenze.segnalazioneChiudi(g.s("id"), scelta); Repo.loadSegnalazioni(true) }; chiudi(); dopo() }) { Text("Chiudi") } },
         dismissButton = { TextButton(chiudi) { Text("Annulla") } },
     )
 }

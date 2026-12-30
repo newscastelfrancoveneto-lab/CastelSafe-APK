@@ -83,6 +83,7 @@ import io.github.andreadp271.castelsafe.data.Stations
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 import kotlin.math.roundToInt
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
@@ -135,6 +136,7 @@ enum class Layer(val section: String, val label: String, val swatch: Color, val 
     RICOVERO("Aree Protezione Civile", "Ricovero", Color(0xFF991B1B), true),
     AMMASSAMENTO("Aree Protezione Civile", "Ammassamento", Color(0xFFA16207), true),
     AVVISI("Avvisi e Chiusure", "Strade/aree chiuse", Color(0xFFDC2626)),
+    SEGNALAZIONI("Avvisi e Chiusure", "Segnalazioni dei cittadini", Color(0xFFD97706)),
     SEDE_PC("Presidi di Emergenza", "Sede Protezione Civile", Color(0xFFFF6600)),
 }
 
@@ -143,6 +145,7 @@ private sealed interface Popup {
     data class Area(val a: AreaPC) : Popup
     data object SedePC : Popup
     data class Avviso(val c: Chiusura) : Popup
+    data class Segnalazione(val g: JsonObject) : Popup
     data class Corso(val testo: String, val i: Int? = null) : Popup
 }
 
@@ -158,6 +161,7 @@ fun MapScreen(nav: Nav) {
     val scope = rememberCoroutineScope()
     val aree by Repo.aree.collectAsState()
     val chiusure by Repo.chiusure.collectAsState()
+    val segnalazioni by Repo.segnalazioni.collectAsState()
     val corsi by Repo.corsiAcqua.collectAsState()
     val confine by Repo.confine.collectAsState()
     val meteo by Repo.meteo.collectAsState()
@@ -175,7 +179,7 @@ fun MapScreen(nav: Nav) {
             MapFocus.radarDefaultApplied = true
             if (io.github.andreadp271.castelsafe.data.AppSettings.radarAtStart) MapFocus.radar.value = true
         }
-        launch { Repo.loadChiusure() }; launch { Repo.loadAree() }; launch { Repo.loadCorsiAcqua() }
+        launch { Repo.loadChiusure() }; launch { Repo.loadSegnalazioni() }; launch { Repo.loadAree() }; launch { Repo.loadCorsiAcqua() }
         launch { Repo.loadConfine() }; launch { Repo.loadMeteo() }
     }
 
@@ -233,8 +237,8 @@ fun MapScreen(nav: Nav) {
     }
 
     // Livelli: ricostruiti quando cambiano dati o filtri (ordine di disegno come la PWA)
-    LaunchedEffect(aree.data, chiusure.data, corsi.data, confine.data, layers, radarOn, flusso) {
-        val key = listOf(aree.data, chiusure.data, corsi.data, confine.data, layers, radarOn, flusso)
+    LaunchedEffect(aree.data, chiusure.data, segnalazioni.data, corsi.data, confine.data, layers, radarOn, flusso) {
+        val key = listOf(aree.data, chiusure.data, segnalazioni.data, corsi.data, confine.data, layers, radarOn, flusso)
         if (MapFocus.builtFrom == key) return@LaunchedEffect
         MapFocus.builtFrom = key
         val keep = map.overlays.filterIsInstance<MyLocationNewOverlay>()
@@ -322,6 +326,10 @@ fun MapScreen(nav: Nav) {
         if (Layer.CORSI in layers) corsi.data?.filter { it.linea.size == 1 }?.forEach { c ->
             map.overlays += marker(map, c.linea[0].first, c.linea[0].second, chiusaIcon(ctx, map.zoomLevelDouble)) { popupState.value = Popup.Corso(c.nome?.let { "Chiusa · $it" } ?: "Chiusa") }.apply { id = "chiusa" }
         }
+        if (Layer.SEGNALAZIONI in layers) segnalazioni.data?.forEach { g ->
+            val lat = g.d("lat"); val lon = g.d("lon")
+            if (lat != null && lon != null) map.overlays += marker(map, lat, lon, segnalazioneIcon(ctx, g.s("tipo"))) { popupState.value = Popup.Segnalazione(g) }
+        }
         if (Layer.SEDE_PC in layers) map.overlays += marker(map, Config.PC_LAT, Config.PC_LON, pcIcon(ctx)) { popupState.value = Popup.SedePC }
         // sensori ARPAV: sempre visibili, toccandoli si apre la stazione (come il pannello della PWA)
         Stations.all.forEach { st ->
@@ -392,7 +400,7 @@ fun MapScreen(nav: Nav) {
             MapButton(onClick = { menuOpen = !menuOpen; popupState.value = null }) { Icon(painterResource(R.drawable.ic_layers), "Livelli mappa") }
             MapButton(onClick = {
                 scope.launch {
-                    launch { Repo.loadAree(true) }; launch { Repo.loadCorsiAcqua(true) }; launch { Repo.loadChiusure(true) }
+                    launch { Repo.loadAree(true) }; launch { Repo.loadCorsiAcqua(true) }; launch { Repo.loadChiusure(true) }; launch { Repo.loadSegnalazioni(true) }
                 }
             }) {
                 if (aree.loading || corsi.loading || chiusure.loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -575,6 +583,12 @@ private fun PopupCard(p: Popup, modifier: Modifier, onClose: () -> Unit) {
                         if (p.c.aree.isNotEmpty()) Text("Vie/zone interessate: ${p.c.aree.joinToString(", ")}", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Periodo: ${p.c.inizioTesto} → ${p.c.fineTesto}", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    is Popup.Segnalazione -> {
+                        Text(tipoStrada(p.g.s("tipo")).first, color = Color(0xFFB45309), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        if (p.g.s("indirizzo").isNotEmpty()) Muted(p.g.s("indirizzo"))
+                        if (p.g.s("testo").isNotEmpty()) Text(p.g.s("testo"), Modifier.padding(top = 6.dp))
+                        Muted("Segnalata da un cittadino il ${dataOra(p.g.d("creata")?.toLong())}. Confermata il ${dataOra(p.g.d("aggiornata")?.toLong())}.", Modifier.padding(top = 6.dp))
+                    }
                     is Popup.Corso -> {
                         Text(p.testo, fontWeight = FontWeight.SemiBold)
                         if (p.i != null) OutlinedButton(
@@ -623,6 +637,15 @@ private fun arpavIcon(ctx: Context) = bitmap(ctx, 26) { c, d ->
     ContextCompat.getDrawable(ctx, R.drawable.ic_arpav)!!.apply {
         val s = (13 * d).toInt(); val o = ((26 * d - s) / 2).toInt()
         setBounds(o, o, o + s, o + s); draw(c)
+    }
+}
+
+/** Segnalazione di un cittadino: cerchio ambra con l'icona del tipo. */
+private fun segnalazioneIcon(ctx: Context, tipo: String) = bitmap(ctx, 28) { c, d ->
+    disc(c, d, 28, 0xFFD97706.toInt())
+    ContextCompat.getDrawable(ctx, ICONE_EM[tipoStrada(tipo).second] ?: R.drawable.em_pericolo)!!.mutate().apply {
+        val s = (16 * d).toInt(); val o = ((28 * d - s) / 2).toInt()
+        setTint(0xFFFFFFFF.toInt()); setBounds(o, o, o + s, o + s); draw(c)
     }
 }
 
@@ -679,7 +702,7 @@ private fun marker(map: MapView, lat: Double, lon: Double, icon: BitmapDrawable,
 }
 
 /** Pallino blu della posizione (con alone di precisione), come la PWA. */
-private fun enableLocation(map: MapView, existing: MyLocationNewOverlay?): MyLocationNewOverlay {
+internal fun enableLocation(map: MapView, existing: MyLocationNewOverlay?): MyLocationNewOverlay {
     val o = existing ?: MyLocationNewOverlay(GpsMyLocationProvider(map.context), map).also { ov ->
         val d = map.resources.displayMetrics.density
         val size = (22 * d).toInt()

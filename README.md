@@ -82,8 +82,10 @@ Tema chiaro, scuro o dai colori dello sfondo, scheda di avvio a scelta, schermo 
 ## Privacy
 
 - Nessun servizio Google né tracciamento pubblicitario.
+- L'app si usa senza account. Chi ne crea uno lascia sul server mail, nome, password cifrata, data dell'ultimo accesso e funzioni attive (per chi ne ha, anche cosa modifica o invia con quelle), e può cancellarli da *Opzioni › Account*.
+- Le segnalazioni che invii restano sul server con il tuo account: nome, mail, telefono e foto (se li aggiungi) e i messaggi della chat li vede solo chi le gestisce, sulla mappa compaiono tipo, punto, indirizzo e descrizione. La foto viene ridotta e ripulita dai dati nascosti (posizione, telefono) prima dell'invio, e si cancella 90 giorni dopo l'ultima modifica della segnalazione, come telefono e chat. Se la segnalazione passa al COC, nome e telefono restano anche nel registro dell'emergenza. Per scrivere l'indirizzo, l'app chiede a OpenStreetMap quale via c'è nel punto scelto.
 - Le impostazioni e i filtri delle notifiche restano **sul tuo telefono**.
-- Le statistiche d'uso sono anonime (un identificativo casuale, nessun dato personale) e si disattivano da *Impostazioni*.
+- Le statistiche d'uso sono anonime (un identificativo casuale, nessun dato personale) e si disattivano da *Opzioni*.
 - La posizione è facoltativa: viene chiesta solo se tocchi *La mia posizione* sulla mappa e serve solo a mostrarti sulla mappa, sul telefono.
 
 ## Da dove arrivano i dati

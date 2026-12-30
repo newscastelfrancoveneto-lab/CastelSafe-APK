@@ -21,7 +21,18 @@ object Emergenze {
     /** La sessione è scaduta o il token non vale più: serve rifare l'accesso. */
     class NonAutorizzato : IOException("Sessione scaduta")
 
-    private suspend fun call(method: String, path: String, body: JsonObject? = null, token: String = AppSettings.emergenzeToken): JsonObject =
+    /** Con che cosa si entra nel COC: l'account con la funzione COC o il super admin. Vuoto = non si entra. */
+    val tokenCoc: String get() = AppSettings.utente?.takeIf { it.coc }?.token ?: AppSettings.adminToken
+
+    private fun token(coc: Boolean) = if (coc) tokenCoc else AppSettings.squadraToken
+
+    private suspend fun rifiutato(token: String) = when (token) {
+        AppSettings.squadraToken -> AppSettings.squadraToken = ""
+        AppSettings.utente?.token -> Account.aggiorna() // decide il server degli account: funzione tolta, blocco o sessione scaduta
+        else -> {} // super admin: la sua sessione la gestisce l'area Admin
+    }
+
+    private suspend fun call(method: String, path: String, body: JsonObject? = null, token: String = tokenCoc): JsonObject =
         withContext(Dispatchers.IO) {
             val req = Request.Builder().url(Config.SQUADRE_API + path)
                 .method(method, body?.let { Api.json.encodeToString(JsonObject.serializer(), it).toRequestBody("application/json".toMediaType()) }
@@ -32,23 +43,24 @@ object Emergenze {
                 val text = r.body?.string().orEmpty()
                 // un elenco (emergenze passate) arriva incartato in {"lista": [...]}
                 val obj = runCatching { Api.json.parseToJsonElement(text).let { e -> if (e is JsonArray) buildJsonObject { put("lista", e) } else e.jsonObject } }.getOrNull()
-                if (r.code == 401 && path != "login") { AppSettings.emergenzeToken = ""; throw NonAutorizzato() }
+                if (r.code == 401 && path != "login") { rifiutato(token); throw NonAutorizzato() }
+                if (r.code == 403 && token == AppSettings.utente?.token) Account.aggiorna()
                 if (!r.isSuccessful) throw IOException(obj?.get("errore")?.jsonPrimitive?.contentOrNull ?: "Il server ha risposto ${r.code}")
                 obj ?: throw IOException("Risposta non valida")
             }
         }
 
-    /** Entra come COC (password) o come squadra (codice a 6 caratteri). Salva il token. */
-    suspend fun login(coc: Boolean, segreto: String) {
-        val r = call("POST", "login", buildJsonObject { put(if (coc) "password" else "codice", segreto.trim()) }, token = "")
-        AppSettings.emergenzeToken = r["token"]!!.jsonPrimitive.content
+    /** Entra come squadra (codice a 6 caratteri, scritto o letto dal QR). */
+    suspend fun loginSquadra(codice: String) {
+        AppSettings.squadraToken = call("POST", "login", buildJsonObject { put("codice", codice.trim()) }, token = "")["token"]!!.jsonPrimitive.content
     }
 
-    suspend fun stato(): JsonObject = call("GET", "stato")
+    suspend fun stato(coc: Boolean): JsonObject = call("GET", "stato", token = token(coc))
 
-    suspend fun logout() {
-        runCatching { call("POST", "logout") }
-        AppSettings.emergenzeToken = ""
+    /** Chiude la sessione della squadra. */
+    suspend fun logoutSquadra() {
+        runCatching { call("POST", "logout", token = AppSettings.squadraToken) }
+        AppSettings.squadraToken = ""
     }
 
     /** Costruisce il corpo JSON: stringhe, numeri, booleani, elenchi di testi (o JsonObject già pronti) e null. */
@@ -67,20 +79,20 @@ object Emergenze {
     }
 
     /** Messaggio ricevuto (solo squadra). */
-    suspend fun letto(messaggioId: String) { call("POST", "messaggi/$messaggioId/letto") }
+    suspend fun letto(messaggioId: String) { call("POST", "messaggi/$messaggioId/letto", token = AppSettings.squadraToken) }
 
     /** Richiesta al COC (solo squadra): rinforzi, materiale, sanitario, rientro, altro. */
-    suspend fun richiesta(tipo: String, testo: String) { call("POST", "richieste", corpo("tipo" to tipo, "testo" to testo)) }
+    suspend fun richiesta(tipo: String, testo: String) { call("POST", "richieste", corpo("tipo" to tipo, "testo" to testo), AppSettings.squadraToken) }
 
     /** Aggiornamento parziale della propria squadra (solo squadra). */
-    suspend fun miaSquadra(vararg campi: Pair<String, Any?>) { call("PUT", "mia-squadra", corpo(*campi)) }
+    suspend fun miaSquadra(vararg campi: Pair<String, Any?>) { call("PUT", "mia-squadra", corpo(*campi), AppSettings.squadraToken) }
 
-    suspend fun posizione(lat: Double, lon: Double, acc: Int) { call("POST", "posizione", corpo("lat" to lat, "lon" to lon, "acc" to acc)) }
-    suspend fun posizioneOff() { call("DELETE", "posizione") }
+    suspend fun posizione(lat: Double, lon: Double, acc: Int) { call("POST", "posizione", corpo("lat" to lat, "lon" to lon, "acc" to acc), AppSettings.squadraToken) }
+    suspend fun posizioneOff() { call("DELETE", "posizione", token = AppSettings.squadraToken) }
 
     /** Inizio/fine servizio: [nome] "*" = tutta la squadra; [sid] serve solo al COC. */
-    suspend fun presenza(sid: String, nome: String, entra: Boolean) {
-        call("POST", "presenze", corpo("sid" to sid, "nome" to nome, "azione" to if (entra) "entra" else "esce"))
+    suspend fun presenza(coc: Boolean, sid: String, nome: String, entra: Boolean) {
+        call("POST", "presenze", corpo("sid" to sid, "nome" to nome, "azione" to if (entra) "entra" else "esce"), token(coc))
     }
 
     // --- solo COC ---

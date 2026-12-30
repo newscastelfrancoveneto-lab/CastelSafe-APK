@@ -35,6 +35,8 @@ object Repo {
     val allerta = MutableStateFlow(Res<Allerta>())
     val monitor = MutableStateFlow(Res<Map<String, StatoStazione>>())
     val chiusure = MutableStateFlow(Res<List<Chiusura>>())
+    /** Segnalazioni dei cittadini già confermate. */
+    val segnalazioni = MutableStateFlow(Res<List<kotlinx.serialization.json.JsonObject>>())
     val meteo = MutableStateFlow(Res<Meteo>())
     val aree = MutableStateFlow(Res<List<AreaPC>>())
     val corsiAcqua = MutableStateFlow(Res<List<CorsoAcqua>>())
@@ -136,6 +138,9 @@ object Repo {
 
     suspend fun loadChiusure(force: Boolean = false) =
         load("chiusure", chiusure, 5, force, Api::closuresRaw, Api::parseClosures)
+
+    suspend fun loadSegnalazioni(force: Boolean = false) =
+        load("segnalazioni", segnalazioni, 5, force, Api::segnalazioniRaw, Api::parseSegnalazioni)
 
     suspend fun loadMeteo(force: Boolean = false) =
         load("meteo", meteo, 30, force, Api::meteoRaw) { Api.parseMeteo(it) }

@@ -252,7 +252,7 @@ private fun FaiAdesso(em: Em, s: JsonObject, p: JsonObject?) {
         @Composable fun Tt(t: String) = Text(t.uppercase(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (stato == "fuori") {
             Tt("Siete fuori servizio"); Text("Quando iniziate, toccate il pulsante", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            if (s.strs("membri").isNotEmpty()) Button({ em.esegui { Emergenze.presenza(s.s("id"), "*", true) } }, Modifier.fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D))) {
+            if (s.strs("membri").isNotEmpty()) Button({ em.esegui { Emergenze.presenza(em.coc, s.s("id"), "*", true) } }, Modifier.fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D))) {
                 Icon(ic("check"), null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Iniziamo il servizio")
             }
         } else if (p == null) {
