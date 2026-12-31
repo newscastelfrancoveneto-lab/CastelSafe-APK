@@ -32,6 +32,8 @@ CastelSafe riunisce in un'unica app le informazioni di protezione civile per i c
 
 </div>
 
+> **In arrivo con la prossima versione.** Account e segnalazioni, gli Avvisi in Home e la scheda *Opzioni* (oggi *Impostazioni*) sono già nel codice di questa repo, ma non nella 1.0.45 da scaricare. Le immagini qui sopra sono della versione pubblicata.
+
 ## Cosa offre
 
 ### Allerta a colpo d'occhio
@@ -42,6 +44,12 @@ Livelli idrometrici, portata, pioggia (anche cumulata sulle 24 ore), vento, temp
 
 ### Mappa, radar e meteo
 Mappa OpenStreetMap con strade chiuse, divieti, aree di protezione civile e corsi d'acqua: toccandone uno e scegliendo *Percorso dell'acqua* vedi da dove viene (monte) e dove va (valle). Radar delle precipitazioni e previsioni del tempo. Il pulsante *Naviga* apre l'app di navigazione che preferisci.
+
+### Segnala un problema
+Strade allagate, alberi caduti, buche, ostacoli o frane: scegli il punto sulla mappa e, se vuoi, aggiungi descrizione, foto e telefono. Chi gestisce le segnalazioni le controlla e può scriverti in chat; solo quelle confermate vanno sulla mappa, senza il tuo nome. **Non serve a chiedere soccorso: se qualcuno è in pericolo chiama il 112.**
+
+### Un solo account
+Allerte, sensori e mappa si usano senza account. Serve per inviare segnalazioni: si crea con mail e password da *Opzioni* e vale anche sul sito. A chi è autorizzato l'amministratore attiva le funzioni riservate (COC, chiusure, messaggi, segnalazioni), che compaiono come schede nella barra in basso.
 
 ### Notifiche che decidi tu
 Per ogni tipo di notifica (allerta, sensori, avvisi, temporali, comunicazioni) e per ogni livello scegli come essere avvisato:
@@ -56,13 +64,13 @@ Per ogni tipo di notifica (allerta, sensori, avvisi, temporali, comunicazioni) e
 Puoi impostare le **ore di quiete** e far suonare l'allarme solo di notte. L'app ti avvisa anche se i dati dei sensori smettono di aggiornarsi o se il server non risponde.
 
 ### Gestione emergenze (COC e squadre)
-Area riservata, con password o codice squadra. Il COC **apre l'emergenza** dandole un nome, registra le segnalazioni dei cittadini, gestisce postazioni e squadre (stati, turni, presenze, richieste, percorsi sulla mappa) e segue tutto nel diario. A fine evento la **chiude**: squadre archiviate, postazioni eliminate e, dal menu iniziale, le **emergenze del passato** con il loro log. Le squadre vedono solo le proprie indicazioni, segnalano arrivo e rientro e possono condividere la posizione GPS.
+Area riservata: il COC entra con il proprio account, le squadre con il QR o il codice. Il COC **apre l'emergenza** dandole un nome, registra le segnalazioni dei cittadini, gestisce postazioni e squadre (stati, turni, presenze, richieste, percorsi sulla mappa) e segue tutto nel diario. A fine evento la **chiude**: squadre archiviate, postazioni eliminate e, dal menu iniziale, le **emergenze del passato** con il loro log. Le squadre vedono solo le proprie indicazioni, segnalano arrivo e rientro e possono condividere la posizione GPS.
 
 ### Widget
 Allerta, sensori, grafico di un sensore e radar direttamente sulla Home del telefono, con le letture che scegli tu.
 
 ### Cosa fare in caso di allerta
-Una guida pratica per ogni rischio (alluvione, temporali, vento forte, neve e ghiaccio, caldo, terremoto, rischio industriale) con le azioni da fare prima, durante e dopo e il kit di emergenza. Al primo avvio, una breve introduzione spiega le funzioni principali; puoi rivederla da *Impostazioni*.
+Una guida pratica per ogni rischio (alluvione, temporali, vento forte, neve e ghiaccio, caldo, terremoto, rischio industriale) con le azioni da fare prima, durante e dopo e il kit di emergenza. Al primo avvio, una breve introduzione spiega le funzioni principali; puoi rivederla da *Opzioni*.
 
 ### Su misura
 Tema chiaro, scuro o dai colori dello sfondo, scheda di avvio a scelta, schermo sempre acceso durante la consultazione di un grafico e controllo automatico degli aggiornamenti.
@@ -97,7 +105,7 @@ Tema chiaro, scuro o dai colori dello sfondo, scheda di avvio a scelta, schermo 
 | Previsioni meteo | ARPAV |
 | Radar delle precipitazioni | Dipartimento della Protezione Civile |
 | Cartografia | © contributori di [OpenStreetMap](https://www.openstreetmap.org/copyright) |
-| Chiusure e avvisi | Segnalazioni inserite dagli amministratori |
+| Chiusure e avvisi | Inseriti dagli operatori autorizzati, più le segnalazioni dei cittadini confermate |
 
 > I dati ARPAV sono pubblicati senza validazione preventiva e possono essere corretti in un secondo momento.
 
@@ -109,8 +117,8 @@ Tema chiaro, scuro o dai colori dello sfondo, scheda di avvio a scelta, schermo 
 
 ```
 app/src/main/java/io/github/andreadp271/castelsafe/
-├── data/     modelli, accesso ai dati, notifiche, tendenze, aggiornamenti
-├── ui/       schermate (Home, Sensori, Mappa, Radar, Notifiche, Impostazioni)
+├── data/     modelli, accesso ai dati, account, notifiche, tendenze, aggiornamenti
+├── ui/       schermate (Home, Sensori, Mappa, Opzioni, account, segnalazioni, emergenze)
 └── widget/   widget della Home
 ```
 
@@ -118,9 +126,10 @@ app/src/main/java/io/github/andreadp271/castelsafe/
 
 ```bash
 ./gradlew assembleDebug      # APK di prova in app/build/outputs/apk/debug/
+./gradlew testDebugUnitTest  # prove automatiche
 ```
 
-Le versioni firmate di rilascio si producono con una chiave riservata che non fa parte della repo: dalla copia locale si compila solo la versione di prova. Per i dati e le notifiche in tempo reale serve il servizio CastelSafe, che non fa parte di questa repo.
+Le versioni firmate di rilascio si producono con una chiave riservata che non fa parte della repo: dalla copia locale si compila solo la versione di prova, che si chiama *CastelSafe Pre* e si installa accanto a quella ufficiale. Per i dati e le notifiche in tempo reale serve il servizio CastelSafe, che non fa parte di questa repo.
 
 **Pubblicare una versione.**
 
