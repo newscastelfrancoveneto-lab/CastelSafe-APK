@@ -26,13 +26,17 @@ CastelSafe riunisce in un'unica app le informazioni di protezione civile per i c
 |:---:|:---:|:---:|:---:|
 | <img src="docs/screenshots/00-avvio.png" width="200" alt="Schermata di caricamento"> | <img src="docs/screenshots/01-home.png" width="200" alt="Home con allerta e sensori"> | <img src="docs/screenshots/02-sensori.png" width="200" alt="Sensori ARPAV"> | <img src="docs/screenshots/03-mappa.jpg" width="200" alt="Mappa con chiusure e aree di protezione civile"> |
 
-| Meteo | Cosa fare | Impostazioni |
+| Meteo | Cosa fare | Opzioni |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/04-meteo.png" width="200" alt="Previsioni meteo"> | <img src="docs/screenshots/05-guida.png" width="200" alt="Guida su cosa fare in caso di allerta"> | <img src="docs/screenshots/06-impostazioni.png" width="200" alt="Impostazioni"> |
+| <img src="docs/screenshots/04-meteo.png" width="200" alt="Previsioni meteo"> | <img src="docs/screenshots/05-guida.png" width="200" alt="Guida su cosa fare in caso di allerta"> | <img src="docs/screenshots/06-opzioni.png" width="200" alt="Opzioni con account, aspetto e notifiche"> |
+
+| Segnala un problema | Il tuo account |
+|:---:|:---:|
+| <img src="docs/screenshots/07-segnala.png" width="200" alt="Introduzione: come segnalare un problema"> | <img src="docs/screenshots/08-account.png" width="200" alt="Introduzione: a cosa serve l'account"> |
 
 </div>
 
-> **In arrivo con la prossima versione.** Account e segnalazioni, gli Avvisi in Home e la scheda *Opzioni* (oggi *Impostazioni*) sono già nel codice di questa repo, ma non nella 1.0.45 da scaricare. Le immagini qui sopra sono della versione pubblicata.
+> **In arrivo con la versione 1.1.0.** Account e segnalazioni, gli Avvisi in Home e la scheda *Opzioni* (oggi *Impostazioni*) sono già nel codice di questa repo, ma non nella 1.0.45 da scaricare. Le immagini qui sopra mostrano già la 1.1.0.
 
 ## Cosa offre
 
