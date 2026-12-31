@@ -36,8 +36,6 @@ CastelSafe riunisce in un'unica app le informazioni di protezione civile per i c
 
 </div>
 
-> **In arrivo con la versione 1.1.0.** Account e segnalazioni, gli Avvisi in Home e la scheda *Opzioni* (oggi *Impostazioni*) sono già nel codice di questa repo, ma non nella 1.0.45 da scaricare. Le immagini qui sopra mostrano già la 1.1.0.
-
 ## Cosa offre
 
 ### Allerta a colpo d'occhio
